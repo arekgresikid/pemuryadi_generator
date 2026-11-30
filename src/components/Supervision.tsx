@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { supervisionIndicators, educationLevels, phaseClassMap, subjectsByLevel } from '../constants';
+import { supervisionIndicators, educationLevels, phaseClassMap, subjectsByLevel, normalizeJenjang, getSubjectsForLevelAndPhase, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 import { GoogleGenAI, Type } from '../lib/genai';
 import { buildSupervisionSkillPrompt } from '../lib/skills/supervisionSkillLoader';
 import PrintSupportModal from './PrintSupportModal';
@@ -67,8 +67,8 @@ export default function Supervision() {
         sekolah: profile.namaSekolah || prev.sekolah,
         tahunAjaran: profile.tahunPelajaran || prev.tahunAjaran || '2026/2027'
       }));
-      const level = profile.jenjang?.toLowerCase() || 'sd';
-      if (['sd', 'smp', 'sma', 'paud'].includes(level)) {
+      const level = normalizeJenjang(profile.jenjang);
+      if (['paud', 'sd', 'smp', 'sma', 'smk', 'slb'].includes(level)) {
         setEduLevel(level as any);
       }
     }
@@ -83,14 +83,18 @@ export default function Supervision() {
     const classes = phaseClassMap[eduLevel]?.classes[firstPhase] || [];
     setKelas(classes[0]?.id || '');
 
-    const subjects = subjectsByLevel[eduLevel] || [];
+    const subjects = getSubjectsForLevelAndPhase(eduLevel, firstPhase);
     setSubject(subjects[0]?.id || '');
   }, [eduLevel]);
 
-  // Update kelas when fase changes
+  // Update kelas & subject when fase changes
   useEffect(() => {
     const classes = phaseClassMap[eduLevel]?.classes[fase] || [];
     setKelas(classes[0]?.id || '');
+    const subjects = getSubjectsForLevelAndPhase(eduLevel, fase);
+    if (subjects.length > 0 && !subjects.some(s => s.id === subject)) {
+      setSubject(subjects[0].id);
+    }
   }, [fase, eduLevel]);
 
   const handleScoreChange = (section: string, index: number, value: number) => {
@@ -193,10 +197,9 @@ export default function Supervision() {
     try {
       const ai = new GoogleGenAI({});
       
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
-
-        Anda adalah seorang Supervisor Pendidikan ahli. Tugas Anda adalah melakukan analisis supervisi pembelajaran berdasarkan dokumen yang disediakan.
+        Anda adalah seorang Supervisor Pendidikan ahli yang mengacu pada Permendikdasmen No. 1 Tahun 2026 (Standar Proses), Permendikdasmen No. 23 Tahun 2026 (Standar PTK), dan Pengelolaan Kinerja Ruang GTK / Rumah Pendidikan. Tugas Anda adalah melakukan analisis supervisi pembelajaran berdasarkan dokumen yang disediakan.
         
         SUMBER DATA:
         1. Alur RPM: ${sources.rpm || 'Tidak disediakan'}
@@ -418,7 +421,7 @@ export default function Supervision() {
           <div class="content-wrapper">
               <div class="header">
                   <h1 style="margin: 0; font-size: 20px;">INSTRUMEN SUPERVISI PEMBELAJARAN</h1>
-                  <p style="margin: 5px 0 0 0; font-size: 12px;">Permendikdasmen No. 1 Tahun 2026</p>
+                  <p style="margin: 5px 0 0 0; font-size: 12px;">Permendikdasmen No. 1 Tahun 2026 (Standar Proses) &amp; Pengelolaan Kinerja Ruang GTK</p>
               </div>
 
               <h3 style="font-size: 14px; text-align: left; border-bottom: 2px solid #1e40af; padding-bottom: 5px;">I. DATA UMUM</h3>
@@ -456,14 +459,14 @@ export default function Supervision() {
                       <p>Guru yang Disupervisi,</p>
                       <br><br><br><br>
                       <p style="font-weight: bold; text-decoration: underline;">${formData.guru || '...........................................'}</p>
-                      <p>${formData.nipGuru || 'NIP'}. ${formData.nipGuru || '...........................................'}</p>
+                      <p>${profile?.jenisNipGuru || 'NIP'}. ${formData.nipGuru || '...........................................'}</p>
                   </div>
                   <div style="width: 45%;">
                       <p>${formData.tanggal || new Date().toLocaleDateString('id-ID')}</p>
                       <p>Supervisor,</p>
                       <br><br><br><br>
                       <p style="font-weight: bold; text-decoration: underline;">${formData.supervisor || '...........................................'}</p>
-                      <p>${formData.nipSupervisor || 'NIP'}. ${formData.nipSupervisor || '...........................................'}</p>
+                      <p>NIP. ${formData.nipSupervisor || '...........................................'}</p>
                   </div>
               </div>
 
@@ -547,7 +550,7 @@ export default function Supervision() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-gray-900 tracking-wide">Instrumen Supervisi Akademik</h1>
-            <p className="text-sm text-indigo-600">Berdasarkan Perdirjen GTK No. 7327/B.B1/HK.03.01/2023</p>
+            <p className="text-sm text-indigo-600">Berdasarkan Permendikdasmen No. 1 Tahun 2026 (Standar Proses), Permendikdasmen No. 23/2026 &amp; Ruang GTK</p>
           </div>
         </div>
       </div>
@@ -645,7 +648,7 @@ export default function Supervision() {
                 onChange={(e) => setSubject(e.target.value)}
                 className="bg-gray-50 border border-gray-300 rounded-lg p-3 text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all"
               >
-                {subjectsByLevel[eduLevel]?.map(sub => (
+                {getSubjectsForLevelAndPhase(eduLevel, fase).map(sub => (
                   <option key={sub.id} value={sub.id}>{sub.label}</option>
                 ))}
               </select>

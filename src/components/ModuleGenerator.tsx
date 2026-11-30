@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { cpData, pabProfilPelajar, mapelNames, modelNames, educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject } from '../constants';
+import { cpData, pabProfilPelajar, mapelNames, modelNames, educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT, DIMENSI_PROFIL_LULUSAN } from '../constants';
 import { GoogleGenAI, Type } from '../lib/genai';
 import { buildAdministrationSkillPrompt } from '../lib/skills/administrationSkillLoader';
 import PrintSupportModal from './PrintSupportModal';
@@ -100,7 +100,7 @@ export default function ModuleGenerator() {
       const classes = phaseClassMap[formData.jenjang]?.classes[firstPhase] || [];
       const firstClass = classes[0]?.id || '';
       
-      const subjects = subjectsByLevel[formData.jenjang] || [];
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, firstPhase);
       const firstSubject = subjects[0]?.id || '';
       
       const topics = topicsBySubject[firstSubject] || topicsBySubject['default'];
@@ -109,8 +109,16 @@ export default function ModuleGenerator() {
       setFormData(prev => ({ ...prev, fase: firstPhase, kelas: firstClass, mapel: firstSubject, topik: firstTopic, isCustomTopik: false }));
     } else {
       const classes = phaseClassMap[formData.jenjang]?.classes[formData.fase] || [];
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase);
+      const updates: any = {};
       if (!classes.find(c => c.id === formData.kelas)) {
-        setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
+        updates.kelas = classes[0]?.id || '';
+      }
+      if (!subjects.find(s => s.id === formData.mapel)) {
+        updates.mapel = subjects[0]?.id || '';
+      }
+      if (Object.keys(updates).length > 0) {
+        setFormData(prev => ({ ...prev, ...updates }));
       }
     }
   }, [formData.jenjang, formData.fase]);
@@ -126,7 +134,7 @@ export default function ModuleGenerator() {
         ...prev,
         namaGuru: profile.displayName || prev.namaGuru,
         nip: profile.nip || prev.nip,
-        jenjang: profile.jenjang?.toLowerCase() || prev.jenjang,
+        jenjang: profile.jenjang ? normalizeJenjang(profile.jenjang) : prev.jenjang,
         namaSekolah: profile.namaSekolah || prev.namaSekolah,
         kepalaSekolah: profile.kepalaSekolah || prev.kepalaSekolah,
         jenisNipKepalaSekolah: profile.jenisNipKepalaSekolah || prev.jenisNipKepalaSekolah,
@@ -166,10 +174,13 @@ export default function ModuleGenerator() {
       const modelName = formData.model === 'cinta' ? 'Pendekatan Kurikulum Berbasis Cinta' : (modelNames[formData.model] || formData.model);
 
       const formatInstruction = formatPerangkat === 'kemenag' 
-        ? "Kemenag RPM (Rencana Pelaksanaan Pembelajaran/Modul Ajar) Berbasis Cinta"
-        : "Modul Ajar/RPP+ Kurikulum Merdeka";
+        ? "Kemenag Modul Ajar / RPP Kurikulum Berbasis Cinta (Panca Cinta — KMA 1503/2025 & KMA 512/2026)"
+        : "Modul Ajar / RPP Pembelajaran Mendalam Kurikulum Merdeka (Kemendikdasmen 2025–2026)";
 
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const officialCp = getCPText(mapel, fase, jenjang);
+      const cpCitation = getCPCitation(mapel);
+
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
 Buatkan ${formatInstruction} dengan format ${formData.mediaStyle === 'outline' ? 'Outline/Ringkasan' : 'Lengkap/Penuh'} untuk:
 Mata Pelajaran: ${mapelLabel}
@@ -184,7 +195,8 @@ ${formData.jenisNipGuru} Guru: ${formData.nip}
 Sekolah: ${formData.namaSekolah} (${formData.jenisSekolah})
 Kepala Sekolah: ${formData.kepalaSekolah}
 ${formData.jenisNipKepalaSekolah} Kepala Sekolah: ${formData.nipKepalaSekolah}
-${formData.hasInklusi ? `Terdapat Anak Inklusi: Ya, berjumlah ${formData.jumlahInklusi} siswa. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk anak inklusi.` : ''}
+${officialCp ? `ACUAN CAPAIAN PEMBELAJARAN RESMI (${cpCitation}):\n${officialCp}\nGunakan rumusan CP resmi di atas sebagai rujukan otoritatif (jangan mengarang CP yang bertentangan).` : ''}
+${formData.hasInklusi ? `Terdapat Murid Inklusi: Ya, berjumlah ${formData.jumlahInklusi} murid. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk murid inklusi.` : ''}
 
 ${formData.remixText ? `INSTRUKSI REMIX:
 Gunakan teks referensi berikut sebagai dasar utama pembuatan Modul Ajar. Remix dan kembangkan konten ini agar sesuai dengan kurikulum merdeka dan target audiens di atas:
@@ -195,7 +207,7 @@ ${formData.remixText}
 Jika ada instruksi khusus berikut, gunakan sebagai acuan utama:
 ${custom.cp && customData.cpText ? `- Capaian Pembelajaran: ${customData.cpText}` : ''}
 ${custom.tp && customData.tpList.some(v => v) ? `- Tujuan Pembelajaran: ${customData.tpList.filter(v => v).join(', ')}` : ''}
-${custom.pp && customData.ppList.some(v => v) ? `- Profil Pelajar Pancasila: ${customData.ppList.filter(v => v).join(', ')}` : ''}
+${custom.pp && customData.ppList.some(v => v) ? `- Dimensi Profil Lulusan: ${customData.ppList.filter(v => v).join(', ')}` : ''}
 ${custom.kp && (customData.kpPembuka || customData.kpInti || customData.kpPenutup) ? `- Kegiatan Pembelajaran: Pembuka (${customData.kpPembuka}), Inti (${customData.kpInti}), Penutup (${customData.kpPenutup})` : ''}
 ${prinsipInti.length > 0 ? `- Prinsip Kegiatan Inti: Pastikan kegiatan inti mencerminkan prinsip ${prinsipInti.join(', ')}.` : ''}
 
@@ -218,23 +230,21 @@ Konteks Kurikulum Merdeka & Pedagogi (SANGAT PENTING):
    - Seimbangkan LOTS (C1-C2) dan HOTS (C4-C6) sesuai target jika menggunakan Bloom.
    - Integrasikan Dimensi Pengetahuan: Faktual, Konseptual, Prosedural, dan Metakognitif.
    - PENTING: JANGAN tampilkan label "C1", "C2", dll. secara eksplisit pada hasil akhir, cukup terapkan dalam kata kerja operasional dan aktivitas.
-2. Tujuan Pembelajaran (ABCD): Rumuskan tujuan pembelajaran dengan kaidah Audience (Peserta Didik), Behaviour (Perilaku/KKO), Condition (Kondisi/Metode), dan Degree (Kriteria/Tingkat Keberhasilan).
-3. Pendekatan TPACK & STEAM:
-   - TPACK (Technological Pedagogical Content Knowledge): Tunjukkan bagaimana guru menggunakan teknologi dan pedagogi yang tepat untuk menyampaikan konten materi.
-   - STEAM (Science, Technology, Engineering, Art, Mathematics): Integrasikan elemen STEAM dalam aktivitas siswa untuk melatih berpikir kritis, kreatif, dan pemecahan masalah.
-${formatPerangkat === 'kemenag' ? `4. Konteks Kemenag & Berbasis Cinta (WAJIB ADA):
-   - Tambahkan nilai Profil Pelajar Rahmatan Lil 'Alamin (PPRA) ke dalam "profilPelajar" (misal: Berkeadaban, Keteladanan, dll).
-   - Integrasikan "Pendekatan Cinta/Heartful Learning" (sapaan kasih sayang, empati, doa, kelembutan, bonding emosional) dalam "kegiatanPembelajaran" (pembuka, inti, penutup).
-   - Selipkan nilai-nilai spiritual, akhlak, dan moderasi beragama dalam "ringkasanMateri" dan "contohNyata".` : ''}
+2. Tujuan Pembelajaran (ABCD): Rumuskan tujuan pembelajaran dengan kaidah Audience (Murid), Behaviour (Perilaku/KKO), Condition (Kondisi/Metode), dan Degree (Kriteria/Tingkat Keberhasilan).
+3. Pendekatan Pembelajaran Mendalam, TPACK & STEAM:
+   - Terapkan 3 prinsip Permendikdasmen No. 1/2026 (Berkesadaran, Bermakna, Menggembirakan) dan pengalaman belajar Memahami, Mengaplikasikan, Merefleksikan.
+   - Integrasikan TPACK dan elemen STEAM secara kontekstual untuk melatih penalaran kritis, kreativitas, dan pemecahan masalah murid.
+4. Dimensi Profil Lulusan (Permendikdasmen No. 10/2025): Pilih 2–4 dimensi yang paling relevan dari 8 Dimensi Profil Lulusan (${DIMENSI_PROFIL_LULUSAN.join(', ')}).
+${formatPerangkat === 'kemenag' ? `5. ${KEMENAG_PANCA_CINTA_PROMPT}` : ''}
 
-Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian terisi secara otomatis dan komprehensif. Gunakan sumber resmi dari Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) atau website pendidikan yang kredibel sebagai acuan pengisian konten:
+Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian terisi secara otomatis dan komprehensif mengacu pada regulasi resmi Kemendikdasmen & Kemenag 2025–2026 serta WAJIB memakai istilah "Murid" (bukan "siswa" atau "peserta didik"):
 {
-  "capaianPembelajaran": "Capaian pembelajaran sesuai fase",
+  "capaianPembelajaran": "Capaian pembelajaran sesuai fase (${cpCitation})",
   "tujuanPembelajaran": ["Tujuan 1", "Tujuan 2", "Tujuan 3"],
-  "profilPelajar": ["Profil 1", "Profil 2"],
+  "profilPelajar": ["Dimensi Profil Lulusan 1", "Dimensi Profil Lulusan 2"],
   "kegiatanPembelajaran": {
     "pembuka": "Kegiatan pembuka (Gunakan format Tabel Markdown dengan kolom: No, Aktivitas, Waktu)",
-    "inti": "Kegiatan inti sesuai model ${modelName} (Gunakan format Tabel Markdown dengan kolom: Sintaks/Fase, Aktivitas Guru & Siswa, Waktu)",
+    "inti": "Kegiatan inti sesuai model ${modelName} (Gunakan format Tabel Markdown dengan kolom: Sintaks/Fase, Aktivitas Guru & Murid, Waktu)",
     "penutup": "Kegiatan penutup (Gunakan format Tabel Markdown dengan kolom: No, Aktivitas, Waktu)"
   },
   "ringkasanMateri": "Ringkasan materi yang komprehensif sesuai topik",
@@ -459,17 +469,17 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                           <tr><td>Alokasi Waktu</td><td>${result.waktu || '-'}</td></tr>
                       </table>
 
-                      <div class="sub-section-title">B. Kompetensi Awal</div>
+                      <div class="sub-section-title">B. Capaian Pembelajaran & Kompetensi Awal</div>
                       <p style="text-align: justify;">${result.capaianPembelajaran}</p>
 
-                      <div class="sub-section-title">C. Profil Pelajar Pancasila</div>
+                      <div class="sub-section-title">C. Dimensi Profil Lulusan (Permendikdasmen No. 10/2025)</div>
                       <ul style="margin: 5px 0; padding-left: 20px;">${result.profilPelajar?.map((pp: string) => `<li>${pp}</li>`).join('') || ''}</ul>
 
                       <div class="sub-section-title">D. Sarana dan Prasarana</div>
                       <ul style="margin: 5px 0; padding-left: 20px;">${result.sumberBelajar?.map((sb: string) => `<li>${sb}</li>`).join('') || ''}</ul>
 
-                      <div class="sub-section-title">E. Target Peserta Didik</div>
-                      <p>Peserta didik reguler/tipikal: umum, tidak ada kesulitan dalam mencerna dan memahami materi ajar.</p>
+                      <div class="sub-section-title">E. Target Murid</div>
+                      <p>Murid reguler/tipikal: umum, tidak ada kesulitan dalam mencerna dan memahami materi ajar.</p>
 
                       <div class="sub-section-title">F. Model Pembelajaran</div>
                       <p>${result.modelName}</p>
@@ -483,7 +493,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                       <ol style="margin: 5px 0; padding-left: 20px;">${result.tujuanPembelajaran?.map((tp: string) => `<li>${tp}</li>`).join('') || ''}</ol>
 
                       <div class="sub-section-title">B. Pemahaman Bermakna</div>
-                      <p>Peserta didik dapat memahami manfaat materi ${result.topik || 'ini'} dan menerapkannya dalam kehidupan sehari-hari.</p>
+                      <p>Murid dapat memahami manfaat materi ${result.topik || 'ini'} dan menerapkannya dalam kehidupan sehari-hari.</p>
 
                       <div class="sub-section-title">C. Pertanyaan Pemantik</div>
                       <p>Apa yang kalian ketahui tentang ${result.topik || 'materi ini'}?</p>
@@ -528,16 +538,16 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
               </div>
 
               <div class="section">
-                  <div class="section-title">3. PENGAYAAN & LAMPIRAN</div>
+                  <div class="section-title">3. PENGAYAAN & REMEDIAL</div>
                   <div class="content">
                       <div class="sub-section-title">A. Pengayaan dan Remedial</div>
-                      <p><strong>Pengayaan:</strong> Diberikan kepada peserta didik dengan capaian tinggi untuk mengembangkan potensinya secara optimal.<br>
-                      <strong>Remedial:</strong> Diberikan kepada peserta didik yang membutuhkan bimbingan untuk memahami materi atau pembelajaran mengulang.</p>
+                      <p><strong>Pengayaan:</strong> Diberikan kepada murid dengan capaian tinggi untuk mengembangkan potensinya secara optimal.<br>
+                      <strong>Remedial:</strong> Diberikan kepada murid yang membutuhkan bimbingan untuk memahami materi atau pembelajaran mengulang.</p>
                   </div>
               </div>
 
               <div class="section">
-                  <div class="section-title">3. LAMPIRAN</div>
+                  <div class="section-title">4. LAMPIRAN</div>
                   <div class="content">
                       <div class="sub-section-title">A. Ringkasan Materi</div>
                       <p style="text-align: justify;">${result.ringkasanMateri?.replace(/\n/g, '<br>') || '-'}</p>
@@ -545,11 +555,11 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                       <div class="sub-section-title">B. Contoh Penerapan di Kehidupan Nyata</div>
                       <p style="text-align: justify; font-style: italic; color: #1e40af;">${result.contohNyata?.replace(/\n/g, '<br>') || '-'}</p>
 
-                      <div class="sub-section-title">C. Lembar Kerja Peserta Didik (LKPD)</div>
+                      <div class="sub-section-title">C. Lembar Kerja Murid (LKPD)</div>
                       <p><em>(Terlampir secara terpisah)</em></p>
 
                       <div class="sub-section-title">D. Daftar Pustaka</div>
-                      <p>Buku Panduan Guru dan Siswa Kurikulum Merdeka, PMM, dan sumber relevan lainnya.</p>
+                      <p>Buku Panduan Guru dan Murid Kurikulum Merdeka (Kemendikdasmen), Ruang GTK / Rumah Pendidikan, dan sumber relevan lainnya.</p>
                   </div>
               </div>
 
@@ -615,13 +625,13 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
               onClick={() => setFormatPerangkat('standar')}
               className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'standar' ? 'bg-white text-teal-700 shadow-md transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
             >
-              Standar Kemendikbudristek
+              Standar Kemendikdasmen
             </button>
             <button 
               onClick={() => setFormatPerangkat('kemenag')}
               className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'kemenag' ? 'bg-teal-50 text-teal-700 shadow-md border border-teal-200 transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
             >
-              Kemenag Modul Ajar Berbasis Cinta
+              Kemenag Berbasis Cinta (Panca Cinta)
             </button>
           </div>
 
@@ -729,7 +739,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Mata Pelajaran</label>
                 <select value={formData.mapel} onChange={e => setFormData({...formData, mapel: e.target.value})} className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-gray-900 focus:border-cyan-500 transition-all">
-                  {subjectsByLevel[formData.jenjang]?.map(s => (
+                  {getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).map(s => (
                     <option key={s.id} value={s.id}>{s.label}</option>
                   ))}
                 </select>
@@ -837,12 +847,12 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                 
                 {formData.hasInklusi && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Jumlah Siswa Inklusi</label>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Jumlah Murid Inklusi</label>
                     <input 
                       type="number"
                       min="1"
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-gray-900 text-sm focus:border-cyan-500 transition-all"
-                      placeholder="Masukkan jumlah siswa inklusi..."
+                      placeholder="Masukkan jumlah murid inklusi..."
                       value={formData.jumlahInklusi}
                       onChange={(e) => setFormData({...formData, jumlahInklusi: e.target.value})}
                     />
@@ -1002,11 +1012,11 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                     </div>
                   </div>
                   <div>
-                    <h5 className="text-sm font-semibold text-gray-700 mb-2">B. Kompetensi Awal</h5>
+                    <h5 className="text-sm font-semibold text-gray-700 mb-2">B. Capaian Pembelajaran & Kompetensi Awal</h5>
                     <p className="text-gray-700 text-sm leading-relaxed">{result.capaianPembelajaran}</p>
                   </div>
                   <div>
-                    <h5 className="text-sm font-semibold text-gray-700 mb-2">C. Profil Pelajar Pancasila</h5>
+                    <h5 className="text-sm font-semibold text-gray-700 mb-2">C. Dimensi Profil Lulusan (Permendikdasmen No. 10/2025)</h5>
                     <ul className="list-disc list-inside text-gray-700 text-sm space-y-1">
                       {result.profilPelajar?.map((pp: string, i: number) => <li key={i} className="pl-2">{pp}</li>)}
                     </ul>
@@ -1018,8 +1028,8 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                     </ul>
                   </div>
                   <div>
-                    <h5 className="text-sm font-semibold text-gray-700 mb-2">E. Target Peserta Didik</h5>
-                    <p className="text-gray-700 text-sm leading-relaxed">Peserta didik reguler/tipikal: umum, tidak ada kesulitan dalam mencerna dan memahami materi ajar.</p>
+                    <h5 className="text-sm font-semibold text-gray-700 mb-2">E. Target Murid</h5>
+                    <p className="text-gray-700 text-sm leading-relaxed">Murid reguler/tipikal: umum, tidak ada kesulitan dalam mencerna dan memahami materi ajar.</p>
                   </div>
                   <div>
                     <h5 className="text-sm font-semibold text-gray-700 mb-2">F. Model Pembelajaran</h5>
@@ -1039,7 +1049,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                   </div>
                   <div>
                     <h5 className="text-sm font-semibold text-gray-700 mb-2">B. Pemahaman Bermakna</h5>
-                    <p className="text-gray-700 text-sm leading-relaxed">Peserta didik dapat memahami manfaat materi {result.topik || 'ini'} dan menerapkannya dalam kehidupan sehari-hari.</p>
+                    <p className="text-gray-700 text-sm leading-relaxed">Murid dapat memahami manfaat materi {result.topik || 'ini'} dan menerapkannya dalam kehidupan sehari-hari.</p>
                   </div>
                   <div>
                     <h5 className="text-sm font-semibold text-gray-700 mb-2">C. Pertanyaan Pemantik</h5>
@@ -1059,11 +1069,11 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                   </div>
                   <div>
                     <h5 className="text-sm font-semibold text-gray-700 mb-2">F. Pengayaan dan Remedial</h5>
-                    <p className="text-gray-700 text-sm leading-relaxed"><strong>Pengayaan:</strong> Diberikan kepada peserta didik dengan capaian tinggi untuk mengembangkan potensinya secara optimal.<br/>
-                    <strong>Remedial:</strong> Diberikan kepada peserta didik yang membutuhkan bimbingan untuk memahami materi atau pembelajaran mengulang.</p>
+                    <p className="text-gray-700 text-sm leading-relaxed"><strong>Pengayaan:</strong> Diberikan kepada murid dengan capaian tinggi untuk mengembangkan potensinya secara optimal.<br/>
+                    <strong>Remedial:</strong> Diberikan kepada murid yang membutuhkan bimbingan untuk memahami materi atau pembelajaran mengulang.</p>
                   </div>
                   <div>
-                    <h5 className="text-sm font-semibold text-gray-700 mb-2">G. Refleksi Peserta Didik dan Guru</h5>
+                    <h5 className="text-sm font-semibold text-gray-700 mb-2">G. Refleksi Murid dan Guru</h5>
                     <p className="text-gray-700 text-sm leading-relaxed">Refleksi dilakukan untuk mengevaluasi proses pembelajaran dan merencanakan perbaikan.</p>
                   </div>
                 </div>
@@ -1081,12 +1091,12 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                     <div className="text-gray-700 text-sm leading-relaxed html-content markdown-body prose prose-slate max-w-none" dangerouslySetInnerHTML={{ __html: parseMarkdown(result.contohNyata) }} />
                   </div>
                   <div>
-                    <h5 className="text-sm font-semibold text-gray-700 mb-2">C. Lembar Kerja Peserta Didik (LKPD)</h5>
+                    <h5 className="text-sm font-semibold text-gray-700 mb-2">C. Lembar Kerja Murid (LKPD)</h5>
                     <p className="text-gray-700 text-sm leading-relaxed"><em>(Terlampir)</em></p>
                   </div>
                   <div>
-                    <h5 className="text-sm font-semibold text-gray-700 mb-2">D. Bahan Bacaan Guru & Peserta Didik</h5>
-                    <p className="text-gray-700 text-sm leading-relaxed">Buku Teks Utama Kemendikbudristek, Platform Merdeka Mengajar (PMM)</p>
+                    <h5 className="text-sm font-semibold text-gray-700 mb-2">D. Bahan Bacaan Guru & Murid</h5>
+                    <p className="text-gray-700 text-sm leading-relaxed">Buku Teks Utama Kemendikdasmen, Ruang GTK / Rumah Pendidikan</p>
                   </div>
                   <div>
                     <h5 className="text-sm font-semibold text-gray-700 mb-2">E. Glosarium</h5>
@@ -1094,7 +1104,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                   </div>
                   <div>
                     <h5 className="text-sm font-semibold text-gray-700 mb-2">F. Daftar Pustaka</h5>
-                    <p className="text-gray-700 text-sm leading-relaxed">Buku Panduan Guru dan Siswa Kurikulum Merdeka.</p>
+                    <p className="text-gray-700 text-sm leading-relaxed">Buku Panduan Guru dan Murid Kurikulum Merdeka (Kemendikdasmen).</p>
                   </div>
                 </div>
               </div>

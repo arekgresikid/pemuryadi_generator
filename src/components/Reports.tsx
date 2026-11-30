@@ -45,7 +45,7 @@ Semester/Tahun Ajaran: ${formData.semester}
 Tingkat Ketercapaian Target: ${formData.ketercapaian}
 Kendala Utama: ${formData.kendala}
 
-Tampilkan dalam format Markdown formal tanpa basa-basi. Gunakan gaya penulisan laporan kinerja eksekutif (Executive Summary).`;
+Tampilkan dalam format Markdown formal tanpa basa-basi sesuai standar Kemendikdasmen 2025–2026 (Permendikdasmen No. 10/2025, 13/2025, dan 1/2026). WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik"). Gunakan gaya penulisan laporan kinerja eksekutif (Executive Summary).`;
       
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -160,7 +160,7 @@ Target Mitra/Audiens: ${formData.targetAudiens}
 Aktivitas / Realisasi Kemitraan: ${formData.programSukses}
 Tanggapan Publik/Mitra (Feedback): ${formData.feedback}
 
-Tampilkan dalam format Markdown formal. Fokus pada strategi hubungan masyarakat, transparansi, dan kolaborasi eksternal institusi pendidikan.`;
+Tampilkan dalam format Markdown formal sesuai standar Kemendikdasmen 2025–2026 (termasuk Catur Pusat Pendidikan dan SPMB Permendikdasmen No. 3/2025 bila relevan). WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik"). Fokus pada strategi hubungan masyarakat, transparansi, dan kolaborasi eksternal institusi pendidikan.`;
       
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -207,7 +207,7 @@ Tampilkan dalam format Markdown formal. Fokus pada strategi hubungan masyarakat,
             <option value="Laporan Hubungan Komite & Orang Tua">Laporan Hubungan Komite & Orang Tua</option>
             <option value="Branding & Publikasi Eksternal">Branding & Publikasi Eksternal</option>
             <option value="Kerja Sama Lintas Lembaga (Pemerintah/Kesehatan)">Kerja Sama Lintas Lembaga (Pemerintah/Kesehatan)</option>
-            <option value="Laporan Pelaksanaan PPDB">Laporan Pelaksanaan PPDB</option>
+            <option value="Laporan Pelaksanaan SPMB (Sistem Penerimaan Murid Baru)">Laporan Pelaksanaan SPMB (Sistem Penerimaan Murid Baru — Permendikdasmen 3/2025)</option>
             <option value="Laporan Kunjungan Industri / Studi Banding">Laporan Kunjungan Industri / Studi Banding</option>
           </select>
         </div>
@@ -271,7 +271,7 @@ Fokus Pembinaan yang dijalankan: ${formData.programFokus}
 Status Tata Tertib / Kedisiplinan: ${formData.statusKedisiplinan}
 Catatan Prestasi Murid (Akademik/Non): ${formData.prestasi}
 
-Tampilkan dalam format Markdown formal terstruktur. Soroti kepemimpinan murid (student agency), iklim belajar yang aman, dan resolusi disiplin.`;
+Tampilkan dalam format Markdown formal terstruktur sesuai Permendikdasmen No. 6 Tahun 2026 (Budaya Sekolah Aman dan Nyaman) & Permendikdasmen No. 12 Tahun 2026 (MPLS). WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik"). Soroti kepemimpinan murid (student agency), iklim belajar yang aman dan nyaman, serta resolusi disiplin positif.`;
       
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({

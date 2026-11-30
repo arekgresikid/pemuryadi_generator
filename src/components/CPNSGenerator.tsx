@@ -4,7 +4,17 @@ import ModelSelector from './ModelSelector';
 import { GoogleGenAI, Type } from '../lib/genai';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
 import { useAuth } from '../AuthContext';
-import { CPNSMode, CPNSQuestionItem, buildCPNSSystemInstruction, buildCPNSPrompt } from '../lib/cpnsSkillLoader';
+import {
+  CPNSMode,
+  CPNSSubtesCode,
+  CPNSQuestionItem,
+  buildCPNSSystemInstruction,
+  buildCPNSPrompt,
+  isPPPKMode,
+  isFourOptionSubtes,
+  isWeightedScaleSubtes,
+  getSubtesDisplayName
+} from '../lib/cpnsSkillLoader';
 import { ReferenceFile, REF_MAX_FILES, REF_ACCEPT, processReferenceFile, buildContentsWithReferences } from '../utils/referenceFiles';
 
 const SUB_TOPIK_MAP: Record<CPNSMode, string[]> = {
@@ -39,12 +49,64 @@ const SUB_TOPIK_MAP: Record<CPNSMode, string[]> = {
     'Anti Radikalisme: Toleransi, anti-kekerasan & penangkalan radikalisme',
     'Profesionalisme: Tanggung jawab tugas sesuai nilai & kode etik instansi'
   ],
-  FULL_SKD: ['Standar Lengkap CAT BKN (TWK + TIU + TKP)']
+  FULL_SKD: ['Standar Lengkap CAT BKN (TWK + TIU + TKP)'],
+  PPPK_TEKNIS_GURU: [
+    'Semua Kompetensi SJT Guru (Kemendikdasmen 2025–2026)',
+    'Pembelajaran Mendalam (Permendikdasmen 1/2026)',
+    'Asesmen Autentik, KKTP & Umpan Balik (PPA 2025)',
+    'Diferensiasi Pembelajaran & Murid Inklusi (ABK)',
+    'Budaya Sekolah Aman & Nyaman / Disiplin Positif (Permendikdasmen 6/2026)',
+    'Kokurikuler, 8 Dimensi Profil Lulusan & Catur Pusat Pendidikan',
+    'Etika Profesi Guru, Refleksi Ruang GTK & Komunikasi Orang Tua'
+  ],
+  PPPK_TEKNIS_UMUM: [
+    'Semua Formasi Teknis ASN (UU 20/2023 & Pelayanan Publik)',
+    'Administrasi Perkantoran & Tata Naskah Dinas',
+    'Pelayanan Publik & Pengelolaan Pengaduan (UU 25/2009)',
+    'Arsiparis & Pengelolaan Kearsipan Dinamis (ANRI)',
+    'Pranata Komputer, SPBE & Keamanan Informasi',
+    'Analis Kebijakan, SAKIP & Evaluasi Program',
+    'Pengadaan Barang/Jasa Pemerintah (Perpres 16/2018 jo 12/2021)'
+  ],
+  PPPK_MANAJERIAL: [
+    'Semua 8 Kompetensi Manajerial ASN',
+    'Integritas & Penegakan Kode Etik',
+    'Kerja Sama & Sinergi Tim',
+    'Komunikasi Efektif & Persuasif',
+    'Orientasi pada Hasil & Mutu Kerja',
+    'Pelayanan Publik Responsif',
+    'Pengembangan Diri dan Orang Lain (Coaching)',
+    'Mengelola Perubahan & Inovasi',
+    'Pengambilan Keputusan Berbasis Data'
+  ],
+  PPPK_SOSKUL: [
+    'Semua Indikator Perekat Bangsa',
+    'Kepekaan terhadap Keberagaman Budaya/Agama/Suku',
+    'Kemampuan Berhubungan Sosial & Jejaring Harmonis',
+    'Kepekaan terhadap Persatuan & Anti-Diskriminasi',
+    'Empati & Mediasi Konflik Multikultural'
+  ],
+  PPPK_WAWANCARA: [
+    'Semua Aspek Wawancara CAT (Integritas & Moralitas)',
+    'Integritas & Keteguhan Anti-Korupsi/Gratifikasi',
+    'Moralitas, Kejujuran & Etika Profesi ASN',
+    'Komitmen Pengabdian & Kesiapan Penempatan',
+    'Kematangan Emosi & Netralitas di Bawah Tekanan'
+  ],
+  FULL_PPPK: [
+    'Paket Lengkap PPPK Guru (Teknis Guru SJT + Manajerial + Soskul + Wawancara)',
+    'Paket Lengkap PPPK Teknis Umum (Teknis Jabatan + Manajerial + Soskul + Wawancara)'
+  ]
 };
 
-const OPSI_HURUF = ['A', 'B', 'C', 'D', 'E'] as const;
+const OPSI_5 = ['A', 'B', 'C', 'D', 'E'] as const;
+const OPSI_4 = ['A', 'B', 'C', 'D'] as const;
+const VALID_SUBTES: CPNSSubtesCode[] = [
+  'TWK', 'TIU', 'TKP',
+  'PPPK_TEKNIS_GURU', 'PPPK_TEKNIS_UMUM', 'PPPK_MANAJERIAL', 'PPPK_SOSKUL', 'PPPK_WAWANCARA'
+];
 
-// Normalisasi kunci TWK/TIU menjadi satu huruf A-E (misal "B. Pasal 24C" -> "B")
+// Normalisasi kunci objektif menjadi satu huruf A-E (misal "B. Pasal 24C" -> "B")
 const normalizeKunci = (raw: string): string => {
   const m = (raw || '').trim().toUpperCase().match(/^[A-E]/);
   return m ? m[0] : '';
@@ -56,6 +118,7 @@ export default function CPNSGenerator() {
   const isAdminOrOwner = userRole === 'owner' || userRole === 'admin';
 
   const [selectedModel, setSelectedModel] = useState('openai-large');
+  const [jalur, setJalur] = useState<'cpns' | 'pppk'>('cpns');
   const [mode, setMode] = useState<CPNSMode>('TWK');
   const [subTopik, setSubTopik] = useState(SUB_TOPIK_MAP.TWK[0]);
   const [jumlahSoal, setJumlahSoal] = useState<number>(10);
@@ -95,7 +158,7 @@ export default function CPNSGenerator() {
         </div>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Akses Terbatas: Khusus Administrator</h2>
         <p className="text-sm text-gray-600 leading-relaxed mb-6">
-          Fitur Generator Soal SKD CPNS / PPPK saat ini hanya dapat diakses oleh Administrator & Pengelola Sistem.
+          Fitur Generator Soal SKD CPNS / PPPK Guru &amp; Teknis saat ini hanya dapat diakses oleh Administrator &amp; Pengelola Sistem.
         </p>
         <div className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 text-xs font-semibold rounded-lg">
           Peran Akun Anda: <span className="font-bold text-red-600 uppercase">{userRole}</span>
@@ -104,10 +167,18 @@ export default function CPNSGenerator() {
     );
   }
 
+  const handleJalurChange = (nextJalur: 'cpns' | 'pppk') => {
+    setJalur(nextJalur);
+    const defaultMode: CPNSMode = nextJalur === 'cpns' ? 'TWK' : 'PPPK_TEKNIS_GURU';
+    setMode(defaultMode);
+    setSubTopik(SUB_TOPIK_MAP[defaultMode][0]);
+    setJumlahSoal(10);
+  };
+
   const handleModeChange = (newMode: CPNSMode) => {
     setMode(newMode);
     setSubTopik(SUB_TOPIK_MAP[newMode][0]);
-    setJumlahSoal(newMode === 'FULL_SKD' ? 30 : 10);
+    setJumlahSoal(newMode === 'FULL_SKD' || newMode === 'FULL_PPPK' ? 20 : 10);
   };
 
   const handleGenerate = async () => {
@@ -116,9 +187,10 @@ export default function CPNSGenerator() {
     try {
       const ai = new GoogleGenAI({ apiKey: '' });
       const hasRefs = referenceFiles.length > 0;
+      const isDefaultAllTopic = subTopik.startsWith('Semua') || mode === 'FULL_SKD';
       const prompt = buildCPNSPrompt({
         mode,
-        subTopik: subTopik.startsWith('Semua') || mode === 'FULL_SKD' ? '' : subTopik,
+        subTopik: isDefaultAllTopic ? '' : subTopik,
         totalSoal: jumlahSoal,
         hasReferenceFiles: hasRefs
       });
@@ -141,7 +213,7 @@ export default function CPNSGenerator() {
                     A: { type: Type.STRING }, B: { type: Type.STRING }, C: { type: Type.STRING },
                     D: { type: Type.STRING }, E: { type: Type.STRING }
                   },
-                  required: ['A', 'B', 'C', 'D', 'E']
+                  required: ['A', 'B', 'C', 'D']
                 },
                 kunci: { type: Type.STRING },
                 skorOpsi: {
@@ -186,68 +258,97 @@ export default function CPNSGenerator() {
       }
 
       const sanitized: CPNSQuestionItem[] = parsed.soalList.map((item: any, idx: number) => {
-        const rawSubtes = String(item.subtes || '').toUpperCase();
-        const subtes: 'TWK' | 'TIU' | 'TKP' =
-          mode !== 'FULL_SKD' ? mode : (['TWK', 'TIU', 'TKP'].includes(rawSubtes) ? rawSubtes : 'TWK') as any;
-        const isTKP = subtes === 'TKP';
-        const skorOpsi = isTKP && item.skorOpsi ? item.skorOpsi : undefined;
+        const rawSubtes = String(item.subtes || '').toUpperCase().trim() as CPNSSubtesCode;
+        let subtes: CPNSSubtesCode;
+        if (mode !== 'FULL_SKD' && mode !== 'FULL_PPPK') {
+          subtes = mode;
+        } else if (VALID_SUBTES.includes(rawSubtes)) {
+          subtes = rawSubtes;
+        } else {
+          subtes = mode === 'FULL_PPPK' ? 'PPPK_TEKNIS_GURU' : 'TWK';
+        }
+
+        const fourOpt = isFourOptionSubtes(subtes);
+        const weighted = isWeightedScaleSubtes(subtes);
+        const letters = fourOpt ? OPSI_4 : OPSI_5;
+        const skorOpsi = weighted && item.skorOpsi ? item.skorOpsi : undefined;
+
+        const opsiObj: CPNSQuestionItem['opsi'] = {
+          A: item.opsi?.A || '',
+          B: item.opsi?.B || '',
+          C: item.opsi?.C || '',
+          D: item.opsi?.D || '',
+          ...(!fourOpt && item.opsi?.E ? { E: item.opsi.E } : {})
+        };
+
         return {
           no: String(idx + 1),
           subtes,
           kategori: item.kategori || '',
           pertanyaan: item.pertanyaan || '',
-          opsi: {
-            A: item.opsi?.A || '', B: item.opsi?.B || '', C: item.opsi?.C || '',
-            D: item.opsi?.D || '', E: item.opsi?.E || ''
-          },
-          kunci: isTKP
-            ? (skorOpsi ? OPSI_HURUF.map(h => `${h}=${skorOpsi[h] ?? '?'}`).join(' | ') : item.kunci || '')
+          opsi: opsiObj,
+          kunci: weighted
+            ? (skorOpsi ? letters.map(h => `${h}=${skorOpsi[h] ?? '?'}`).join(' | ') : item.kunci || '')
             : normalizeKunci(item.kunci),
           skorOpsi,
-          skor: isTKP ? 'Skala 1 - 5' : '5',
+          skor: fourOpt ? 'Skala 1 - 4' : weighted ? 'Skala 1 - 5' : '5',
           pembahasan: item.pembahasan || ''
         };
       });
 
       setQuestions(sanitized);
     } catch (err: any) {
-      console.error('CPNS Generation Error:', err);
+      console.error('CPNS/PPPK Generation Error:', err);
       setError(err?.message || 'Terjadi kesalahan saat menyusun soal.');
     } finally {
       setIsGenerating(false);
     }
   };
 
-  // Distribusi kunci TWK/TIU untuk verifikasi Key Balancing
-  const kunciDistribusi = OPSI_HURUF.map(h => ({
+  const getQuestionLetters = (q: CPNSQuestionItem) =>
+    isFourOptionSubtes(q.subtes) || !q.opsi.E ? OPSI_4 : OPSI_5;
+
+  // Distribusi kunci soal objektif (TWK, TIU, PPPK Teknis Umum) untuk verifikasi Key Balancing
+  const kunciDistribusi = OPSI_5.map(h => ({
     huruf: h,
-    jumlah: questions.filter(q => q.subtes !== 'TKP' && q.kunci === h).length
+    jumlah: questions.filter(q => !isWeightedScaleSubtes(q.subtes) && q.kunci === h).length
   }));
-  const adaSoalObjektif = questions.some(q => q.subtes !== 'TKP');
+  const adaSoalObjektif = questions.some(q => !isWeightedScaleSubtes(q.subtes));
 
   const handlePrint = () => {
     const printWindow = createPrintWindow();
     const watermark = getWatermarkHtml(profile?.role);
-    const body = questions.map((q, i) => `
+    const pppk = isPPPKMode(mode);
+    const body = questions.map((q, i) => {
+      const letters = getQuestionLetters(q);
+      return `
       <div style="margin-bottom: 18px; page-break-inside: avoid;">
         <p style="margin: 0 0 6px 0; font-size: 13px; line-height: 1.5;"><strong>${i + 1}.</strong> ${q.pertanyaan}</p>
         <div style="margin-left: 18px; font-size: 12.5px; line-height: 1.6;">
-          ${OPSI_HURUF.map(h => `<div>${h}. ${q.opsi[h]}</div>`).join('')}
+          ${letters.map(h => `<div>${h}. ${q.opsi[h] || ''}</div>`).join('')}
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     const kunciBody = questions.map((q, i) => `
       <div style="margin-bottom: 12px; page-break-inside: avoid; font-size: 12px; line-height: 1.5;">
-        <strong>${i + 1}. [${q.subtes}${q.kategori ? ' - ' + q.kategori : ''}]</strong> Kunci: ${q.kunci} | Skor: ${q.skor}<br/>
+        <strong>${i + 1}. [${getSubtesDisplayName(q.subtes)}${q.kategori ? ' - ' + q.kategori : ''}]</strong> Kunci: ${q.kunci} | Skor: ${q.skor}<br/>
         ${q.pembahasan}
       </div>`).join('');
 
+    const judulCetak = pppk
+      ? 'LATIHAN SELEKSI KOMPETENSI PPPK GURU & TEKNIS (CAT BKN)'
+      : 'LATIHAN SELEKSI KOMPETENSI DASAR (SKD) CPNS (CAT BKN)';
+    const subJudulCetak = pppk
+      ? `Mengacu KepmenPANRB No. 347 & 348 Tahun 2024 — Subtes: ${mode === 'FULL_PPPK' ? 'Paket Lengkap PPPK' : getSubtesDisplayName(mode)} — ${questions.length} Butir`
+      : `Mengacu KepmenPANRB No. 321 Tahun 2024 — Subtes: ${mode === 'FULL_SKD' ? 'Campuran TWK, TIU, TKP' : mode} — ${questions.length} Butir`;
+
     printWindow.document.write(`
-      <html><head><title>Soal SKD CPNS - ${mode === 'FULL_SKD' ? 'Paket Campuran' : mode}</title></head>
+      <html><head><title>${judulCetak}</title></head>
       <body>
         <div style="font-family: Arial, sans-serif; padding: 24px; color: #1e293b;">
           <div style="text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 20px;">
-            <h2 style="margin: 0; font-size: 17px;">LATIHAN SELEKSI KOMPETENSI DASAR (SKD) CPNS</h2>
-            <p style="margin: 4px 0 0 0; font-size: 12px;">Mengacu KepmenPANRB No. 321/2024 — Subtes: ${mode === 'FULL_SKD' ? 'Campuran TWK, TIU, TKP' : mode} — ${questions.length} Butir</p>
+            <h2 style="margin: 0; font-size: 17px;">${judulCetak}</h2>
+            <p style="margin: 4px 0 0 0; font-size: 12px;">${subJudulCetak}</p>
           </div>
           ${watermark}
           ${body}
@@ -261,20 +362,32 @@ export default function CPNSGenerator() {
   };
 
   const handleCopyAll = () => {
-    const text = questions.map((q, i) =>
-      `${i + 1}. ${q.pertanyaan}\n${OPSI_HURUF.map(h => `${h}. ${q.opsi[h]}`).join('\n')}\n\nKunci: ${q.kunci}\nPembahasan: ${q.pembahasan}\n`
-    ).join('\n---\n\n');
+    const text = questions.map((q, i) => {
+      const letters = getQuestionLetters(q);
+      return `${i + 1}. [${getSubtesDisplayName(q.subtes)}] ${q.pertanyaan}\n${letters.map(h => `${h}. ${q.opsi[h] || ''}`).join('\n')}\n\nKunci: ${q.kunci}\nPembahasan: ${q.pembahasan}\n`;
+    }).join('\n---\n\n');
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const subtesCards: { id: CPNSMode; label: string; desc: string; badge: string }[] = [
-    { id: 'TWK', label: 'TWK', desc: 'Wawasan Kebangsaan (5 Pilar)', badge: 'Ambang 65' },
-    { id: 'TIU', label: 'TIU', desc: 'Inteligensi Umum (Verbal, Numerik, Figural)', badge: 'Ambang 80' },
-    { id: 'TKP', label: 'TKP', desc: 'Karakteristik Pribadi (SJT, skor 1–5)', badge: 'Ambang 166' },
-    { id: 'FULL_SKD', label: 'Campuran', desc: 'Gabungan TWK + TIU + TKP', badge: 'Proporsional' }
+  const cpnsCards: { id: CPNSMode; label: string; desc: string; badge: string }[] = [
+    { id: 'TWK', label: 'TWK', desc: 'Wawasan Kebangsaan (5 Pilar, 5 opsi A–E)', badge: 'Ambang 65' },
+    { id: 'TIU', label: 'TIU', desc: 'Inteligensi Umum (Verbal, Numerik, Spasial)', badge: 'Ambang 80' },
+    { id: 'TKP', label: 'TKP', desc: 'Karakteristik Pribadi (6 Aspek BerAKHLAK, 1–5)', badge: 'Ambang 166' },
+    { id: 'FULL_SKD', label: 'Paket SKD', desc: 'Gabungan TWK + TIU + TKP (30:35:45)', badge: 'Proporsional' }
   ];
+
+  const pppkCards: { id: CPNSMode; label: string; desc: string; badge: string }[] = [
+    { id: 'PPPK_TEKNIS_GURU', label: 'Teknis Guru (SJT)', desc: 'Pedagogik & Profesional Guru 2025–2026 (5 opsi)', badge: 'Skala 1–5' },
+    { id: 'PPPK_TEKNIS_UMUM', label: 'Teknis Umum', desc: 'Kompetensi Jabatan Fungsional/Pelaksana (5 opsi)', badge: 'Benar 5 / 0' },
+    { id: 'PPPK_MANAJERIAL', label: 'Manajerial', desc: '8 Kompetensi Manajerial ASN (4 opsi A–D)', badge: 'Skala 1–4' },
+    { id: 'PPPK_SOSKUL', label: 'Sosio-Kultural', desc: 'Perekat Bangsa & Keberagaman (4 opsi A–D)', badge: 'Skala 1–4' },
+    { id: 'PPPK_WAWANCARA', label: 'Wawancara CAT', desc: 'Integritas & Moralitas ASN (4 opsi A–D)', badge: 'Skala 1–4' },
+    { id: 'FULL_PPPK', label: 'Paket PPPK', desc: 'Teknis + Manajerial + Soskul + Wawancara', badge: 'Lengkap' }
+  ];
+
+  const activeCards = jalur === 'cpns' ? cpnsCards : pppkCards;
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
@@ -284,13 +397,15 @@ export default function CPNSGenerator() {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <Award size={18} className="text-blue-600" />
-              <h1 className="text-xl font-bold text-slate-900">Generator Soal SKD CPNS / PPPK</h1>
+              <h1 className="text-xl font-bold text-slate-900">Generator Soal SKD CPNS / PPPK Guru &amp; Teknis</h1>
               <span className="text-[10px] bg-red-100 text-red-700 font-bold px-2 py-0.5 rounded-full border border-red-200">
                 KHUSUS ADMIN
               </span>
             </div>
             <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
-              Bank soal latihan mengacu KepmenPANRB No. 321/2024. Seluruh soal pilihan ganda 5 opsi (A–E). TWK & TIU: satu jawaban benar (5 poin), salah 0. TKP: setiap opsi berbobot 1–5.
+              {jalur === 'cpns'
+                ? 'Jalur SKD CPNS mengacu KepmenPANRB No. 321/2024 (TWK, TIU, TKP — 5 opsi A–E; TWK/TIU skor 5/0, TKP bobot 1–5).'
+                : 'Jalur Seleksi Kompetensi PPPK mengacu KepmenPANRB No. 347 & 348/2024 (Teknis Guru SJT 1–5, Teknis Umum 5/0, Manajerial/Sosio-Kultural/Wawancara 4 opsi A–D bobot 1–4).'}
             </p>
           </div>
           <div className="w-full md:w-64">
@@ -301,23 +416,49 @@ export default function CPNSGenerator() {
 
       {/* Form */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+        {/* Switch Jalur CPNS vs PPPK */}
+        <div className="bg-slate-100 p-1.5 rounded-xl flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleJalurChange('cpns')}
+            className={`flex-1 py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+              jalur === 'cpns' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            SKD CPNS (KepmenPANRB 321/2024)
+          </button>
+          <button
+            type="button"
+            onClick={() => handleJalurChange('pppk')}
+            className={`flex-1 py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+              jalur === 'pppk' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Seleksi Kompetensi PPPK Guru &amp; Teknis (347/2024)
+          </button>
+        </div>
+
         <div>
           <label className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-            <BookOpen size={14} className="text-blue-600" /> Subtes
+            <BookOpen size={14} className="text-blue-600" /> Pilih Subtes {jalur === 'cpns' ? 'SKD CPNS' : 'Seleksi Kompetensi PPPK'}
           </label>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-            {subtesCards.map(c => (
+          <div className={`grid grid-cols-2 ${jalur === 'cpns' ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-2.5`}>
+            {activeCards.map(c => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => handleModeChange(c.id)}
                 className={`p-3.5 rounded-xl border text-left transition-all ${
-                  mode === c.id ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-500' : 'border-slate-200 hover:bg-slate-50'
+                  mode === c.id
+                    ? jalur === 'pppk'
+                      ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-500'
+                      : 'border-blue-600 bg-blue-50 ring-1 ring-blue-500'
+                    : 'border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center justify-between gap-1 mb-1">
                   <span className="text-sm font-bold text-slate-900">{c.label}</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">{c.badge}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold shrink-0">{c.badge}</span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-snug">{c.desc}</p>
               </button>
@@ -327,7 +468,9 @@ export default function CPNSGenerator() {
 
         {mode !== 'FULL_SKD' && (
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Fokus Materi</label>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              {mode === 'FULL_PPPK' ? 'Pilih Jenis Formasi Paket PPPK' : 'Fokus Materi / Kompetensi'}
+            </label>
             <div className="flex flex-wrap gap-1.5">
               {SUB_TOPIK_MAP[mode].map(t => (
                 <button
@@ -418,7 +561,7 @@ export default function CPNSGenerator() {
             {isGenerating ? (
               <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Menyusun soal...</>
             ) : (
-              <><Sparkles size={16} /> Generate Soal</>
+              <><Sparkles size={16} /> Generate Soal {jalur === 'pppk' ? 'PPPK' : 'SKD CPNS'}</>
             )}
           </button>
         </div>
@@ -438,7 +581,7 @@ export default function CPNSGenerator() {
               <span className="font-semibold text-slate-800">{questions.length} soal</span>
               {adaSoalObjektif && (
                 <span className="flex items-center gap-1.5">
-                  · Sebaran kunci:
+                  · Sebaran kunci objektif:
                   {kunciDistribusi.map(d => (
                     <span key={d.huruf} className="px-1.5 py-0.5 rounded bg-slate-100 font-mono">{d.huruf}:{d.jumlah}</span>
                   ))}
@@ -455,49 +598,57 @@ export default function CPNSGenerator() {
             </div>
           </div>
 
-          {questions.map((q, idx) => (
-            <div key={idx} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-xs">{idx + 1}</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">{q.subtes}</span>
-                  {q.kategori && <span className="text-xs text-slate-500">{q.kategori}</span>}
-                </div>
-                <span className="text-[11px] text-slate-500">{q.subtes === 'TKP' ? 'Bobot 1–5' : 'Benar 5 · Salah 0'}</span>
-              </div>
-
-              <p className="text-sm text-slate-900 leading-relaxed whitespace-pre-wrap">{q.pertanyaan}</p>
-
-              <div className="space-y-2">
-                {OPSI_HURUF.map(h => (
-                  <div key={h} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 text-xs flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold shrink-0">{h}</span>
-                    <span className="flex-1 text-slate-800 leading-normal">{q.opsi[h]}</span>
+          {questions.map((q, idx) => {
+            const letters = getQuestionLetters(q);
+            const weighted = isWeightedScaleSubtes(q.subtes);
+            const fourOpt = isFourOptionSubtes(q.subtes);
+            return (
+              <div key={idx} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-xs">{idx + 1}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${q.subtes.startsWith('PPPK_') ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}>
+                      {getSubtesDisplayName(q.subtes)}
+                    </span>
+                    {q.kategori && <span className="text-xs text-slate-500">{q.kategori}</span>}
                   </div>
-                ))}
-              </div>
-
-              {/* Kunci & pembahasan disembunyikan secara default agar tidak terlihat bersama soal */}
-              <details className="bg-slate-50 rounded-xl border border-slate-200 group">
-                <summary className="cursor-pointer select-none px-4 py-2.5 text-xs font-semibold text-blue-700 flex items-center gap-1.5">
-                  <CheckCircle2 size={14} /> Lihat Kunci & Pembahasan
-                </summary>
-                <div className="px-4 pb-4 pt-1 space-y-2 border-t border-slate-200">
-                  <p className="text-xs font-bold text-slate-800">Kunci: {q.kunci}</p>
-                  {q.subtes === 'TKP' && q.skorOpsi && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {OPSI_HURUF.map(h => (
-                        <span key={h} className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200">
-                          {h} = {q.skorOpsi?.[h] ?? '-'}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{q.pembahasan}</p>
+                  <span className="text-[11px] text-slate-500">
+                    {fourOpt ? 'Bobot 1–4' : weighted ? 'Bobot 1–5' : 'Benar 5 · Salah 0'}
+                  </span>
                 </div>
-              </details>
-            </div>
-          ))}
+
+                <p className="text-sm text-slate-900 leading-relaxed whitespace-pre-wrap">{q.pertanyaan}</p>
+
+                <div className="space-y-2">
+                  {letters.map(h => (
+                    <div key={h} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 text-xs flex items-start gap-2.5">
+                      <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold shrink-0">{h}</span>
+                      <span className="flex-1 text-slate-800 leading-normal">{q.opsi[h]}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <details className="bg-slate-50 rounded-xl border border-slate-200 group">
+                  <summary className="cursor-pointer select-none px-4 py-2.5 text-xs font-semibold text-blue-700 flex items-center gap-1.5">
+                    <CheckCircle2 size={14} /> Lihat Kunci &amp; Pembahasan
+                  </summary>
+                  <div className="px-4 pb-4 pt-1 space-y-2 border-t border-slate-200">
+                    <p className="text-xs font-bold text-slate-800">Kunci: {q.kunci}</p>
+                    {weighted && q.skorOpsi && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {letters.map(h => (
+                          <span key={h} className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200">
+                            {h} = {q.skorOpsi?.[h] ?? '-'}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{q.pembahasan}</p>
+                  </div>
+                </details>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

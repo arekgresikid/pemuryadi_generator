@@ -28,7 +28,6 @@ import ApkDownloadModal from './components/ApkDownloadModal';
 import KKTP from './components/KKTP';
 import BuatSoal from './components/BuatSoal';
 import CPNSGenerator from './components/CPNSGenerator';
-import SNP from './components/SNP';
 import ModulP5 from './components/ModulP5';
 import RubrikPenilaian from './components/RubrikPenilaian';
 import RankingSatu from './components/RankingSatu';
@@ -441,13 +440,13 @@ export default function App() {
         { id: 'deeplearning', icon: <Clipboard size={16} />, label: 'RPM', premiumOnly: true },
         { id: 'modul', icon: <BookMarked size={16} />, label: 'Modul Ajar', premiumOnly: true },
         { id: 'jurnal', icon: <BookText size={16} />, label: 'Jurnal' },
-        { id: 'modul-p5', icon: <BookMarked size={16} />, label: 'Modul P5', isBeta: true },
+        { id: 'modul-p5', icon: <BookMarked size={16} />, label: 'Arsip P5 (Legacy)' },
         { id: 'supervisi', icon: <Search size={16} />, label: 'Supervisi' },
         { id: 'kktp', icon: <Target size={16} />, label: 'KKTP' },
-        { id: 'rubrik-penilaian', icon: <ClipboardCheck size={16} />, label: 'Rubrik Penilaian', isBeta: true },
+        { id: 'rubrik-penilaian', icon: <ClipboardCheck size={16} />, label: 'Rubrik Penilaian' },
         { id: 'modul-kokurikuler', icon: <Tent size={16} />, label: 'Modul Kokurikuler', premiumOnly: true },
         { id: 'buat-soal', icon: <FileQuestion size={16} />, label: 'Buat Soal', premiumOnly: true },
-        ...(isAdminOrOwner ? [{ id: 'cpns-generator', icon: <Award size={16} />, label: 'SKD CPNS / PPPK', premiumOnly: true }] : []),
+        ...(isAdminOrOwner ? [{ id: 'cpns-generator', icon: <Award size={16} />, label: 'SKD CPNS / PPPK Guru & Teknis', premiumOnly: true }] : []),
         { id: 'laporan-kegiatan', icon: <FileText size={16} />, label: 'Laporan Kegiatan', premiumOnly: true }
       ]
     },
@@ -819,7 +818,6 @@ export default function App() {
             {activeTab === 'kktp' && <KKTP />}
             {activeTab === 'barcode-generator' && <BarcodeGenerator />}
             {activeTab === 'game-ifp' && <GameIFP />}
-            {activeTab.startsWith('snp-') && isTitanOrAdmin && <SNP subTab={activeTab} />}
             {activeTab === 'pricing' && <Pricing />}
             {activeTab === 'admin-panel' && <AdminPanel />}
             {activeTab === 'changelog' && <Changelog />}

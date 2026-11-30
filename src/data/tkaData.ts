@@ -121,19 +121,19 @@ export const TKA_SD_LITERASI_CONFIG = {
       ]
     }
   ],
-  promptRules: `STANDAR DAN KAIDAH KHUSUS TKA LITERASI (SD/MI):
+  promptRules: `STANDAR DAN KAIDAH KHUSUS TKA LITERASI (SD/MI — Permendikdasmen No. 9/2025 & Perka BSKAP No. 047/H/AN/2025):
 - TIGA HIRARKI RESMI:
   1. Pemahaman Tekstual: Informasi tersurat eksplisit, kerangka ikhtisar/bagan, dan kosakata objek fiksi/nonfiksi.
   2. Pemahaman Inferensial: Makna ungkapan/idiom/peribahasa sederhana, simpulan ide pokok, amanat, nilai keteladanan, unsur intrinsik, serta perubahan watak/karakter tokoh dan latar cerita.
   3. Evaluasi dan Apresiasi: Kesesuaian judul vs isi teks, ilustrasi gambar vs teks, refleksi peristiwa ke kehidupan nyata, serta respons emosional terhadap konflik tokoh.
 - KARAKTERISTIK TEKS & STIMULUS:
-  * Wacana Teks Informasi faktual atau Teks Fiksi (150–200 kata) dengan struktur kalimat 3–7 kata per kalimat yang ramah dicerna siswa SD.
+  * Wacana Teks Informasi faktual atau Teks Fiksi (150–200 kata) dengan struktur kalimat 3–7 kata per kalimat yang ramah dicerna murid SD/MI.
   * Kluster Berbasis Stimulus (65%–75%): Wajib menaungi kelompok soal dengan ragam format (Pilihan Ganda, Pilihan Ganda Kompleks, Pernyataan Benar/Salah, dan Menjodohkan).
   * Soal Standalone / Mandiri (25%–35%): Soal mandiri to-the-point tanpa wacana panjang untuk materi konsep langsung (seperti makna ungkapan/idiom/peribahasa atau kosakata objek).
 - BENTUK SOAL LENGKAP:
   Wajib mengintegrasikan 4 format resmi: Pilihan Ganda (A–D), Pilihan Ganda Kompleks (centang ganda), Pernyataan Benar/Salah (tabel), dan Menjodohkan.
 - LARANGAN KERAS:
-  DILARANG KERAS memunculkan nomor kurung indeks (seperti (1), (2), (25), dst.) pada teks soal, stimulus, maupun indikator.`
+  DILARANG KERAS memunculkan nomor kurung indeks (seperti (1), (2), (25), dst.) pada teks soal, stimulus, maupun indikator. WAJIB gunakan istilah "murid" (bukan "siswa" atau "peserta didik").`
 };
 
 export const TKA_SD_NUMERASI_CONFIG = {
@@ -910,6 +910,186 @@ export const TKA_SMA_NUMERASI_CONFIG = {
 
 
 // ==========================================
+// 4. MATA PELAJARAN PILIHAN TKA SMA / MA / SMK (Perka BSKAP No. 045/H/AN/2025)
+// ==========================================
+
+export interface TKAPilihanSubject {
+  id: string;
+  label: string;
+  kelompok: 'MIPA & Matematika' | 'Bahasa' | 'IPS & Humaniora' | 'Vokasi SMK';
+  isEnglish?: boolean;
+  elemen: string[];
+  cakupan: string[];
+}
+
+export const TKA_SMA_PILIHAN_SUBJECTS: TKAPilihanSubject[] = [
+  {
+    id: 'matematika-lanjut',
+    label: 'Matematika Tingkat Lanjut',
+    kelompok: 'MIPA & Matematika',
+    elemen: ['Bilangan & Aljabar Lanjut', 'Geometri Analitik & Vektor', 'Kalkulus Dasar', 'Statistika Inferensial & Peluang'],
+    cakupan: ['Bilangan kompleks & matriks transformasi', 'Polinomial, fungsi rasional, logaritma & eksponen lanjut', 'Vektor 2D/3D, irisan kerucut & persamaan lingkaran', 'Limit fungsi, turunan & integral dasar beserta optimasi', 'Distribusi binomial dan distribusi normal']
+  },
+  {
+    id: 'fisika',
+    label: 'Fisika',
+    kelompok: 'MIPA & Matematika',
+    elemen: ['Mekanika & Kinematika', 'Termodinamika & Fluida', 'Gelombang & Optik', 'Listrik, Magnet & Fisika Modern'],
+    cakupan: ['Hukum Newton, usaha-energi, momentum-impuls, dinamika rotasi', 'Fluida statis/dinamis, kalor & hukum termodinamika', 'Getaran harmonis, gelombang mekanik, bunyi & optika fisis', 'Listrik statis/dinamis, induksi elektromagnetik, relativitas & fisika inti']
+  },
+  {
+    id: 'kimia',
+    label: 'Kimia',
+    kelompok: 'MIPA & Matematika',
+    elemen: ['Struktur Atom & Ikatan Kimia', 'Stoikiometri & Termokimia', 'Kesetimbangan, Asam-Basa & Elektrokimia', 'Kimia Organik & Makromolekul'],
+    cakupan: ['Konfigurasi elektron, sifat periodik & bentuk molekul', 'Perhitungan mol, pereaksi pembatas, entalpi & laju reaksi', 'Kesetimbangan kimia, pH larutan penyangga/hidrolisis, sel volta & elektrolisis', 'Gugus fungsi senyawa karbon, isomeri, reaksi organik & polimer']
+  },
+  {
+    id: 'biologi',
+    label: 'Biologi',
+    kelompok: 'MIPA & Matematika',
+    elemen: ['Biologi Sel & Metabolisme', 'Fisiologi Tumbuhan & Manusia', 'Genetika, Bioteknologi & Evolusi', 'Ekologi & Keanekaragaman Hayati'],
+    cakupan: ['Struktur organel, transpor membran, enzim, respirasi sel & fotosintesis', 'Sistem organ manusia (peredaran, pernapasan, koordinasi, imun) & jaringan tumbuhan', 'DNA/RNA, sintesis protein, hukum Mendel, mutasi & rekayasa genetika', 'Interaksi ekosistem, daur biogeokimia, konservasi & perubahan iklim']
+  },
+  {
+    id: 'bahasa-indonesia-lanjut',
+    label: 'Bahasa Indonesia Tingkat Lanjut',
+    kelompok: 'Bahasa',
+    elemen: ['Pemahaman Tekstual Lanjut', 'Pemahaman Inferensial & Sintesis Antarteks', 'Evaluasi Kritis & Apresiasi Sastra'],
+    cakupan: ['Analisis wacana akademik, esai kritis & teks multimoda kompleks', 'Sintesis antarteks, struktur argumentasi logis & deteksi sesat pikir', 'Apresiasi puisi, prosa, drama modern & tradisi sastra Nusantara']
+  },
+  {
+    id: 'bahasa-inggris-lanjut',
+    label: 'Bahasa Inggris Tingkat Lanjut',
+    kelompok: 'Bahasa',
+    isEnglish: true,
+    elemen: ['Textual Comprehension (CEFR B2)', 'Inferential & Discourse Analysis', 'Critical Evaluation & Rhetorical Appreciation'],
+    cakupan: ['Complex academic, argumentative, discussion & literary texts (CEFR B2)', 'Implicit claims, authorial stance, tone, cohesion & pragmatic meaning', 'Evaluating validity of evidence, counterarguments & rhetorical devices']
+  },
+  {
+    id: 'pendidikan-pancasila',
+    label: 'Pendidikan Pancasila',
+    kelompok: 'IPS & Humaniora',
+    elemen: ['Pancasila sebagai Ideologi & Etika Publik', 'UUD NRI Tahun 1945 & Sistem Ketatanegaraan', 'Bhinneka Tunggal Ika', 'NKRI & Geopolitik'],
+    cakupan: ['Aktualisasi nilai Pancasila dalam kebijakan publik & era digital', 'Hierarki peraturan perundang-undangan, HAM & demokrasi konstitusional', 'Resolusi konflik sosial, moderasi & harmoni keberagaman', 'Kedaulatan wilayah, otonomi daerah & peran Indonesia di dunia']
+  },
+  {
+    id: 'ekonomi',
+    label: 'Ekonomi',
+    kelompok: 'IPS & Humaniora',
+    elemen: ['Ekonomi Mikro & Pasar', 'Ekonomi Makro & Kebijakan Fiskal-Moneter', 'Perdagangan Internasional', 'Akuntansi Dasar & Literasi Keuangan'],
+    cakupan: ['Permintaan-penawaran, elastisitas, struktur pasar & perilaku konsumen', 'Pendapatan nasional, inflasi, pengangguran, APBN & peran bank sentral', 'Neraca pembayaran, kurs valuta asing & kerja sama ekonomi global', 'Persamaan dasar akuntansi, siklus akuntansi perusahaan jasa/dagang & laporan keuangan']
+  },
+  {
+    id: 'geografi',
+    label: 'Geografi',
+    kelompok: 'IPS & Humaniora',
+    elemen: ['Geografi Fisik & Dinamika Geosfer', 'Geografi Manusia & Wilayah', 'Penginderaan Jauh & SIG', 'Mitigasi Bencana & Lingkungan'],
+    cakupan: ['Litosfer, atmosfer, hidrosfer, biosfer & perubahan iklim', 'Dinamika kependudukan, tata ruang desa-kota & pengembangan wilayah', 'Interpretasi peta, citra satelit & analisis Sistem Informasi Geografis', 'Analisis risiko bencana, ketahanan pangan & pembangunan berkelanjutan']
+  },
+  {
+    id: 'sosiologi',
+    label: 'Sosiologi',
+    kelompok: 'IPS & Humaniora',
+    elemen: ['Interaksi, Kelompok & Struktur Sosial', 'Permasalahan & Ketimpangan Sosial', 'Perubahan Sosial & Globalisasi', 'Metodologi Penelitian Sosial'],
+    cakupan: ['Stratifikasi, diferensiasi, mobilitas & lembaga sosial', 'Konflik sosial, eksklusi, kemiskinan & pemberdayaan komunitas', 'Modernisasi, masyarakat digital & kearifan lokal di era globalisasi', 'Perumusan masalah, teknik pengumpulan data & analisis penelitian sosial']
+  },
+  {
+    id: 'sejarah',
+    label: 'Sejarah',
+    kelompok: 'IPS & Humaniora',
+    elemen: ['Berpikir Kronologis, Diakronis & Sinkronis', 'Sejarah Nusantara & Kolonialisme', 'Pergerakan Nasional & Kemerdekaan', 'Sejarah Kontemporer Indonesia & Dunia'],
+    cakupan: ['Kritik sumber sejarah, kausalitas & historiografi', 'Kerajaan Hindu-Buddha, Islam, jaringan maritim & perlawanan kolonial', 'Lahirnya kesadaran kebangsaan, Proklamasi 1945 & diplomasi kemerdekaan', 'Dinamika politik-ekonomi pascakemerdekaan, Reformasi & geopolitik global']
+  },
+  {
+    id: 'antropologi',
+    label: 'Antropologi',
+    kelompok: 'IPS & Humaniora',
+    elemen: ['Konsep Kebudayaan & Etnografi', 'Keberagaman Budaya & Relasi Sosial', 'Perubahan Budaya & Globalisasi'],
+    cakupan: ['Unsur universal kebudayaan, relativisme budaya & metode etnografi', 'Sistem kekerabatan, religi, bahasa, tradisi lisan & identitas etnik di Indonesia', 'Akulturasi, asimilasi, komodifikasi budaya & pelestarian warisan budaya']
+  },
+  {
+    id: 'bahasa-arab',
+    label: 'Bahasa Arab',
+    kelompok: 'Bahasa',
+    elemen: ['Pemahaman Teks Arab (Qira’ah)', 'Struktur Kebahasaan (Qawa’id)', 'Makna Kontekstual & Wacana Budaya'],
+    cakupan: ['Teks deskriptif, naratif, eksposisi & dialog fungsional berharakat jelas', 'Analisis tarkib (jumlah ismiyyah/fi’liyyah, idhafah, dhamir, fi’il)', 'Penarikan simpulan ide pokok, informasi tersurat/tersirat & ungkapan komunikatif']
+  },
+  {
+    id: 'bahasa-mandarin',
+    label: 'Bahasa Mandarin',
+    kelompok: 'Bahasa',
+    elemen: ['Pemahaman Bacaan (Hanzi & Pinyin)', 'Tata Bahasa & Kosakata Fungsional', 'Komunikasi & Budaya Tionghoa'],
+    cakupan: ['Teks keseharian, sekolah, perjalanan & informasi publik tingkat HSK 2–3', 'Struktur kalimat dasar-menengah, kata penggolong & konjungsi', 'Pemahaman informasi tersurat, inferensi dialog & konteks budaya']
+  },
+  {
+    id: 'bahasa-jepang',
+    label: 'Bahasa Jepang',
+    kelompok: 'Bahasa',
+    elemen: ['Pemahaman Teks (Hiragana, Katakana, Kanji Dasar)', 'Pola Kalimat & Partikel', 'Konteks Komunikasi & Budaya Jepang'],
+    cakupan: ['Teks kehidupan sehari-hari, pengumuman, surat & dialog setara JLPT N5–N4', 'Penggunaan partikel, konjugasi kata kerja/sifat & ungkapan kesopanan', 'Inferensi maksud pembicara, urutan peristiwa & pemahaman sosial-budaya']
+  },
+  {
+    id: 'bahasa-korea',
+    label: 'Bahasa Korea',
+    kelompok: 'Bahasa',
+    elemen: ['Pemahaman Teks (Hangeul)', 'Tata Bahasa & Tingkat Tutur', 'Konteks Komunikasi & Budaya Korea'],
+    cakupan: ['Teks fungsional, pengumuman, dialog & bacaan pendek setara TOPIK I', 'Partikel penanda subjek/objek, bentuk lampau/mendatang & honorifik dasar', 'Identifikasi tujuan komunikatif, informasi tersirat & etika berbahasa']
+  },
+  {
+    id: 'bahasa-prancis',
+    label: 'Bahasa Prancis',
+    kelompok: 'Bahasa',
+    elemen: ['Compréhension Écrite (CEFR A2–B1)', 'Structures Grammaticales & Lexique', 'Contexte Socioculturel'],
+    cakupan: ['Textes informatifs, dialogues, lettres, articles courts (DELF A2–B1)', 'Temps verbaux (présent, passé composé, imparfait, futur), pronoms & connecteurs', 'Inférence d’idées principales, intention de l’auteur & faits vs opinions']
+  },
+  {
+    id: 'bahasa-jerman',
+    label: 'Bahasa Jerman',
+    kelompok: 'Bahasa',
+    elemen: ['Leseverstehen (CEFR A2–B1)', 'Grammatik & Wortschatz', 'Alltag & Landeskunde'],
+    cakupan: ['Alltagstexte, Anzeigen, E-Mails und kurze Sachtexte (Goethe A2–B1)', 'Kasus, Modalverben, Perfekt/Präteritum, Nebensätze & Konjunktionen', 'Detailverstehen, Globalverstehen & Schlussfolgerungen im Kontext']
+  },
+  {
+    id: 'pkk-smk',
+    label: 'Produk / Projek Kreatif dan Kewirausahaan (SMK)',
+    kelompok: 'Vokasi SMK',
+    elemen: ['Perencanaan Usaha & Desain Produk/Jasa', 'Proses Produksi, K3 & Pengendalian Mutu', 'Pemasaran, HKI & Analisis Keuangan Usaha'],
+    cakupan: ['Analisis peluang usaha, Business Model Canvas, prototipe & desain kemasan', 'SOP produksi, keselamatan kerja (K3), quality control & efisiensi biaya', 'Strategi pemasaran digital, pendaftaran HKI, perhitungan HPP, BEP & laporan laba-rugi']
+  }
+];
+
+export function getTKAPilihanConfig(mapelPilihanId: string = 'fisika') {
+  const subj = TKA_SMA_PILIHAN_SUBJECTS.find(s => s.id === mapelPilihanId) || TKA_SMA_PILIHAN_SUBJECTS[0];
+  return {
+    nama: `TKA Mata Pelajaran Pilihan: ${subj.label} (SMA/MA/SMK)`,
+    jenjang: 'sma',
+    mapelId: subj.id,
+    isEnglish: !!subj.isEnglish,
+    elemen: subj.elemen,
+    matriksAsesmen: subj.elemen.map((el, idx) => ({
+      elemen: el,
+      subElemen: subj.label,
+      kompetensi: `Memahami, mengaplikasikan, dan bernalar kritis pada domain ${el} dalam mata pelajaran ${subj.label} (Perka BSKAP No. 045/H/AN/2025).`,
+      cakupan: [subj.cakupan[idx] || subj.cakupan[0]],
+      catatan: `Standar Resmi TKA Mapel Pilihan SMA/MA/SMK — ${subj.kelompok}.`
+    })),
+    promptRules: `STANDAR DAN KAIDAH KHUSUS TKA MATA PELAJARAN PILIHAN: ${subj.label.toUpperCase()} (Permendikdasmen No. 9/2025 & Perka BSKAP No. 045/H/AN/2025):
+- KELOMPOK & ELEMEN RESMI: ${subj.kelompok} — ${subj.elemen.join(' | ')}.
+- CAKUPAN MATERI ESENSIAL:
+${subj.cakupan.map((c, i) => `  ${i + 1}. ${c}`).join('\n')}
+- 3 LEVEL KOGNITIF RESMI TKA SMA/MA/SMK:
+  * Level 1 (Knowing & Understanding): Mengidentifikasi konsep esensial, membaca data/tabel/grafik/fenomena disiplin ilmu.
+  * Level 2 (Applying): Menerapkan konsep, prosedur, atau analisis kasus disiplin ${subj.label} pada konteks autentik.
+  * Level 3 (Reasoning / HOTS): Menganalisis hubungan multivariabel, mengevaluasi klaim/eksperimen/solusi, melakukan generalisasi & justifikasi ilmiah/akademik.
+- BENTUK SOAL & OPSI: Gunakan 5 opsi (A–E) pada Pilihan Ganda reguler, serta variasikan dengan Pilihan Ganda Kompleks, Benar/Salah (tabel), dan Menjodohkan sesuai format resmi TKA SMA/SMK.
+- KOMBINASI STIMULUS & STANDALONE: 65%–75% berbasis stimulus data/kasus/wacana di "stimulusList" dan 25%–35% soal mandiri ("stimulusId": "").
+- TERMINOLOGI: ${subj.isEnglish ? 'WAJIB 100% FULL ENGLISH (CEFR B2) pada seluruh naskah soal murid.' : 'WAJIB gunakan istilah "murid" (bukan "siswa" atau "peserta didik") pada seluruh teks soal dan pembahasan Bahasa Indonesia.'}`
+  };
+}
+
+
+// ==========================================
 // BACKWARD COMPATIBILITY & HELPER UTILITIES
 // ==========================================
 
@@ -942,7 +1122,7 @@ export function getTKABahasaInggrisConfig(jenjang: string = 'sma') {
   return TKA_SMA_INGGRIS_CONFIG;
 }
 
-export function getTKAConfigBySubtype(subTipe: string, jenjang: string = 'sd') {
+export function getTKAConfigBySubtype(subTipe: string, jenjang: string = 'sd', mapelPilihan?: string) {
   if (subTipe === 'TKA Literasi Bahasa Inggris') {
     return TKA_SMA_INGGRIS_CONFIG;
   }
@@ -951,6 +1131,9 @@ export function getTKAConfigBySubtype(subTipe: string, jenjang: string = 'sd') {
   }
   if (subTipe === 'TKA Numerasi') {
     return getTKANumerasiConfig(jenjang);
+  }
+  if (subTipe === 'TKA Mata Pelajaran Pilihan') {
+    return getTKAPilihanConfig(mapelPilihan || 'fisika');
   }
   return null;
 }

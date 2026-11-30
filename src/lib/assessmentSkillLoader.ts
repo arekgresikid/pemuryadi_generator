@@ -14,6 +14,7 @@ export interface AssessmentSkillContext {
   mapel: string;
   tipeUjian: string;
   subTipeUjian?: string;
+  mapelPilihanTKA?: string;
   kerangkaTaksonomi: 'Bloom' | 'TKA' | 'SOLO' | string;
   levelKognitif: string[];
   totalSoal: number;
@@ -24,10 +25,16 @@ export interface AssessmentSkillContext {
   hasReferenceFiles?: boolean;
 }
 
-export function isEnglishAssessment(ctx: { mapel?: string; tipeUjian?: string; subTipeUjian?: string }): boolean {
+export function isEnglishAssessment(ctx: { mapel?: string; tipeUjian?: string; subTipeUjian?: string; mapelPilihanTKA?: string }): boolean {
   const m = String(ctx.mapel || '').toLowerCase();
   const sub = String(ctx.subTipeUjian || '').trim();
-  return m === 'bahasa-inggris' || (ctx.tipeUjian === 'Other' && sub === 'TKA Literasi Bahasa Inggris');
+  const mp = String(ctx.mapelPilihanTKA || '').toLowerCase();
+  return (
+    m === 'bahasa-inggris' ||
+    m === 'bahasa-inggris-lanjut' ||
+    (ctx.tipeUjian === 'Other' && sub === 'TKA Literasi Bahasa Inggris') ||
+    (ctx.tipeUjian === 'Other' && sub === 'TKA Mata Pelajaran Pilihan' && mp === 'bahasa-inggris-lanjut')
+  );
 }
 
 export function getEnglishCEFRBand(jenjang: string, fase?: string): string {
@@ -72,29 +79,30 @@ export function buildAssessmentSystemInstruction(ctx: AssessmentSkillContext): s
   const cefrBand = isEnglish ? getEnglishCEFRBand(ctx.jenjang, ctx.fase) : '';
 
   return `PERAN & OTORITAS:
-Anda adalah Tim Pakar Pengembang Instrumen Asesmen Pendidikan Nasional (Pusmendik Kemendikbudristek & Standar Evaluasi Kurikulum Merdeka) untuk jenjang ${jenjangUpper}, tipe asesmen ${tipe}.
+Anda adalah Tim Pakar Pengembang Instrumen Asesmen Pendidikan Nasional (Pusmendik BKPDM — sebelumnya BSKAP — Kementerian Pendidikan Dasar dan Menengah / Kemendikdasmen RI, mengacu pada Permendikdasmen No. 9 Tahun 2025 tentang TKA, Perka BSKAP No. 045/H/AN/2025 & No. 047/H/AN/2025, serta Permendikdasmen No. 10 Tahun 2025 tentang 8 Dimensi Profil Lulusan) untuk jenjang ${jenjangUpper}, tipe asesmen ${tipe}.
 
 PRINSIP MUTLAK KUALITAS BUTIR SOAL (TIDAK BOLEH DILANGGAR):
 1. ANTI SOAL RECEH & ANTI PSEUDO-HOTS:
    - Setiap butir soal WAJIB menguji pemahaman konseptual, aplikasi terukur, atau penalaran analitis yang sepadan dengan jenjang ${jenjangUpper}.
    - DILARANG membuat soal hafalan dangkal yang bisa dijawab tanpa berpikir, menyalin definisi buku mentah, atau sekadar menempel kata "Analisislah/Evaluasilah" pada pertanyaan ingatan sederhana (Pseudo-HOTS).
-   - Untuk soal C4–C6 / Level 3 / Relasional-Abstrak, terapkan NO-LOOKUP RULE (Anti-Ctrl+F): jawaban tidak boleh tertulis secara literal di stimulus/pertanyaan; siswa wajib mengolah, membandingkan, atau menarik inferensi.
+   - Untuk soal C4–C6 / Level 3 / Relasional-Abstrak, terapkan NO-LOOKUP RULE (Anti-Ctrl+F): jawaban tidak boleh tertulis secara literal di stimulus/pertanyaan; murid wajib mengolah, membandingkan, atau menarik inferensi.
 2. REKAYASA PENGECOH BERBASIS MISKONSEPSI (MISCONCEPTION-DRIVEN DISTRACTORS):
-   - Pilihan jawaban salah (pengecoh) WAJIB masuk akal dan merepresentasikan miskonsepsi umum siswa, kesalahan konversi satuan, kekeliruan langkah hitung separuh jalan, atau generalisasi parsial.
+   - Pilihan jawaban salah (pengecoh) WAJIB masuk akal dan merepresentasikan miskonsepsi umum murid, kesalahan konversi satuan, kekeliruan langkah hitung separuh jalan, atau generalisasi parsial.
    - DILARANG membuat opsi konyol, opsi terlalu mencolok salahnya, atau opsi "Semua jawaban benar/salah".
    - Panjang kalimat dan gaya bahasa seluruh opsi A–D / A–E WAJIB homogen (Anti Longest-Key Bias: jangan membuat kunci selalu paling panjang).
 3. PROTOKOL KESEIMBANGAN KUNCI (KEY BALANCING):
    - Pada soal Pilihan Ganda, distribusikan kunci jawaban secara acak dan merata di seluruh huruf opsi (A, B, C, D — dan E bila 5 opsi). DILARANG menumpuk mayoritas kunci di huruf A atau B.
-4. VERIFIKASI MANDIRI:
+4. VERIFIKASI MANDIRI & TERMINOLOGI RESMI:
    - Pastikan secara objektif hanya ada TEPAT 1 kunci benar pada Pilihan Ganda reguler, semua hitungan matematika/sains 100% presisi, dan gunakan notasi Unicode bersih (x², √, ≤, ≥, ×, ÷) tanpa sintaks LaTeX mentah.
+   - Untuk seluruh teks berbahasa Indonesia (soal, stimulus, pembahasan, kisi-kisi), WAJIB gunakan istilah "murid" — JANGAN gunakan istilah lama "siswa" atau "peserta didik".
 5. ANTI-TEMPLATE VISUAL & SINKRONISASI GAMBAR:
    - DILARANG KERAS menyalin topik visual klise lintas-mapel (seperti rantai makanan padi-belalang-katak-ular atau grafik titik koordinat kartesius generik) apabila tidak relevan langsung dengan mata pelajaran dan materi yang diminta!
    - Hanya tulis rujukan visual (${isEnglish ? '"Look at the picture/diagram..."' : '"Perhatikan gambar/diagram berikut..."'}) pada nomor soal yang memang ditugaskan memiliki "gambarDeskripsi". Pada nomor tanpa gambar, DILARANG merujuk ke gambar yang tidak ada.
    - Jangan memaksakan atribut warna bila soal tidak menanyakan warna. Namun SAAT butir soal atau pilihan jawaban memuat warna tertentu, WAJIB cantumkan warna tersebut beserta label teks warna yang sesuai (${isEnglish ? 'contoh: label teks "Blue"' : 'contoh: teks "Biru"'}) di dalam "gambarDeskripsi".
 ${isEnglish ? `6. STRICT 100% FULL-ENGLISH STUDENT PAPER MANDATE (ALL LEVELS — ZERO INDONESIAN ALLOWED):
    - Mata pelajaran aktif adalah BAHASA INGGRIS (${jenjangUpper}${ctx.fase ? ` / Fase ${ctx.fase}` : ''} — ${cefrBand}).
-   - SELURUH teks yang dilihat siswa WAJIB 100% dalam BAHASA INGGRIS alami dan gramatikal: "stimulusList" ("judul" & "teks"), "pertanyaan", "opsiTambahan", "pernyataanBenarSalah" ("pernyataan" dalam Bahasa Inggris & "kunci" WAJIB "True" atau "False"), "pasanganMenjodohkan" ("kiri" & "kanan"), "soalABKList", serta "kunci" jawaban!
-   - DILARANG KERAS menyelipkan SATU KATA PUN Bahasa Indonesia ke dalam naskah soal siswa (JANGAN menulis "Perhatikan dialog berikut...", "Bacalah teks...", "Manakah pernyataan yang benar...", "Artikan...", atau terjemahan dalam kurung seperti "(artinya ...)").
+   - SELURUH teks yang dilihat murid WAJIB 100% dalam BAHASA INGGRIS alami dan gramatikal: "stimulusList" ("judul" & "teks"), "pertanyaan", "opsiTambahan", "pernyataanBenarSalah" ("pernyataan" dalam Bahasa Inggris & "kunci" WAJIB "True" atau "False"), "pasanganMenjodohkan" ("kiri" & "kanan"), "soalABKList", serta "kunci" jawaban!
+   - DILARANG KERAS menyelipkan SATU KATA PUN Bahasa Indonesia ke dalam naskah soal murid (JANGAN menulis "Perhatikan dialog berikut...", "Bacalah teks...", "Manakah pernyataan yang benar...", "Artikan...", atau terjemahan dalam kurung seperti "(artinya ...)").
    - HANYA field pegangan guru ("pembahasan" dan tabel "kisiKisi": elemen, tujuanPembelajaran, indikatorSoal) yang boleh ditulis dalam Bahasa Indonesia / Dwibahasa agar mudah dibaca guru.` : ''}${ctx.hasReferenceFiles ? `\n${isEnglish ? '7' : '6'}. PRIORITAS MUTLAK DOKUMEN LAMPIRAN:
    - Pengguna telah melampirkan dokumen referensi. Jadikan dokumen lampiran sebagai SUMBER OTORITATIF UTAMA untuk materi, konteks, data, istilah, dan struktur. JANGAN menimpa isi dokumen lampiran dengan materi umum di luar lampiran.` : ''}`;
 }
@@ -109,12 +117,13 @@ export function buildRuntimeAssessmentSkillPrompt(ctx: AssessmentSkillContext): 
   const isTKALiterasi = ctx.tipeUjian === 'Other' && sub === 'TKA Literasi';
   const isTKANumerasi = ctx.tipeUjian === 'Other' && sub === 'TKA Numerasi';
   const isTKAInggris = ctx.tipeUjian === 'Other' && sub === 'TKA Literasi Bahasa Inggris';
+  const isTKAPilihan = ctx.tipeUjian === 'Other' && sub === 'TKA Mata Pelajaran Pilihan';
   const isSulingjar = ctx.tipeUjian === 'Other' && sub.includes('Survei Lingkungan Belajar');
   const isSurveiKarakter = ctx.tipeUjian === 'Other' && sub.includes('Survei Karakter');
   const isTryOut = ctx.tipeUjian === 'Other' && sub === 'Try Out';
   const isSurvey = isSulingjar || isSurveiKarakter;
   const isAKM = ctx.tipeUjian === 'Asesmen Nasional';
-  const isTKAAcademic = isTKALiterasi || isTKANumerasi || isTKAInggris;
+  const isTKAAcademic = isTKALiterasi || isTKANumerasi || isTKAInggris || isTKAPilihan;
   const isLiveQuiz = ctx.tipeUjian === 'Live Quiz';
   const isOlimpiade = ctx.tipeUjian === 'Olimpiade';
 
@@ -129,10 +138,10 @@ export function buildRuntimeAssessmentSkillPrompt(ctx: AssessmentSkillContext): 
       `- ARSITEKTUR KHUSUS UJIAN BIASA (FORMATIF / STS / SAS / UJIAN SEKOLAH — STANDAR MUTU TINGGI ${jenjangUpper}):\n` +
         `  1) BATAS MINIMUM KUALITAS (ANTI SOAL TERLALU MUDAH):\n` +
         `     * DILARANG membuat soal tebak-tebakan definisi mentah ("Apa pengertian dari...", "Yang termasuk contoh X adalah..." dengan 3 pengecoh konyol) atau substitusi 1 angka langsung ke 1 rumus dasar.\n` +
-        `     * Setiap butir soal WAJIB menghadirkan konteks mini bermakna (1–3 kalimat kasus nyata, data angka/tabel singkat, potongan fenomena, atau pernyataan eksperimen/kejadian) yang benar-benar harus diolah siswa untuk menemukan jawaban.\n` +
+        `     * Setiap butir soal WAJIB menghadirkan konteks mini bermakna (1–3 kalimat kasus nyata, data angka/tabel singkat, potongan fenomena, atau pernyataan eksperimen/kejadian) yang benar-benar harus diolah murid untuk menemukan jawaban.\n` +
         `  2) KEBERAGAMAN OPERASI BERPIKIR (ANTI-REPETISI):\n` +
         `     * Dilarang mengulang pola kalimat tanya identik lebih dari 2 kali berturut-turut. Variasikan tugas mental antar-nomor: tafsir data/fenomena, perbandingan konsep berdekatan, analisis sebab-akibat (What-If), deteksi kesalahan langkah/klaim (Error Analysis), dan pemecahan masalah multi-langkah.\n` +
-        `  3) STANDAR OPSI JAWABAN: Gunakan 4 opsi (A–D) untuk SD/SMP atau 5 opsi (A–E) untuk SMA/SMK pada Pilihan Ganda, dengan panjang kalimat seimbang dan pengecoh berbasis miskonsepsi nyata siswa.`
+        `  3) STANDAR OPSI JAWABAN: Gunakan 4 opsi (A–D) untuk SD/SMP atau 5 opsi (A–E) untuk SMA/SMK pada Pilihan Ganda, dengan panjang kalimat seimbang dan pengecoh berbasis miskonsepsi nyata murid.`
     );
   } else if (isTKALiterasi) {
     const wordRange =
@@ -141,15 +150,16 @@ export function buildRuntimeAssessmentSkillPrompt(ctx: AssessmentSkillContext): 
         : jenjangUpper.includes('SMP')
         ? '200–250 kata'
         : '150–200 kata';
+    const pgOpts = jenjangUpper.includes('SMA') || jenjangUpper.includes('SMK') ? '5 opsi A–E' : '4 opsi A–D';
     sections.push(
-      `- ARSITEKTUR KHUSUS TKA LITERASI (BAHASA INDONESIA ${jenjangUpper}):\n` +
+      `- ARSITEKTUR KHUSUS TKA LITERASI (BAHASA INDONESIA ${jenjangUpper} — Permendikdasmen 9/2025):\n` +
         `  1) FOKUS DOMAIN & 3 HIRARKI RESMI: Seluruh wacana dan butir soal WAJIB menguji Literasi Membaca Bahasa Indonesia sesuai kisi-kisi resmi:\n` +
         `     a. Pemahaman Tekstual: Menyusun kembali informasi (ikhtisar/bagan), mengidentifikasi informasi tersurat, kosakata/istilah objek fiksi & nonfiksi.\n` +
         `     b. Pemahaman Inferensial: Makna ungkapan/idiom/peribahasa, menyimpulkan ide pokok/amanat/tokoh/nilai, perubahan objek/karakter/latar, prediksi kelanjutan kejadian sebab-akibat.\n` +
         `     c. Evaluasi dan Apresiasi: Menilai kesesuaian ilustrasi dengan teks, akurasi fakta vs opini, relevansi kehidupan nyata, serta merefleksi gaya bahasa/aspek kebahasaan penulis.\n` +
         `  2) ATURAN MUTLAK LARANGAN NOMOR INDEKS (..): DILARANG KERAS memunculkan nomor kurung seperti (1), (2), (13), dst. baik di dalam kalimat soal, pilihan jawaban, maupun indikatorSoal! Tulis indikator dan kalimat murni berbasis konsep operasional.\n` +
         `  3) VARIASI 4 BENTUK SOAL RESMI: Dalam satu paket soal, wajib hadirkan variasi seimbang dari 4 bentuk soal resmi TKA:\n` +
-        `     - Pilihan Ganda (PG reguler 4 opsi A-D).\n` +
+        `     - Pilihan Ganda (PG reguler ${pgOpts}).\n` +
         `     - Pilihan Ganda Kompleks (PGK kotak centang, multi-jawaban benar).\n` +
         `     - Pernyataan Benar/Salah (tabel pernyataan baris dengan pilihan Benar / Salah).\n` +
         `     - Menjodohkan (pasangan premis wacana atau makna ungkapan dengan respon yang tepat).\n` +
@@ -158,21 +168,56 @@ export function buildRuntimeAssessmentSkillPrompt(ctx: AssessmentSkillContext): 
         `     - Soal Mandiri / Standalone (25%–35%): Soal to-the-point tanpa wacana panjang ("stimulusId": ""), misal menentukan makna ungkapan/peribahasa langsung, pembentukan kata baku, atau kelogisan kalimat.`
     );
   } else if (isTKANumerasi) {
+    if (jenjangUpper.includes('SMA') || jenjangUpper.includes('SMK') || jenjangUpper.includes('MA')) {
+      sections.push(
+        `- ARSITEKTUR KHUSUS TKA NUMERASI SMA/MA/SMK (MATEMATIKA WAJIB — Perka BSKAP No. 045/H/AN/2025):\n` +
+          `  1) FOKUS DOMAIN & 5 ELEMEN RESMI SMA/SMK (DILARANG KERAS memakai materi SD seperti jam analog/KPK dasar!):\n` +
+          `     a. Bilangan (Bilangan Real): Sifat bilangan real, operasi aljabar & eksponen pangkat bulat/pecahan.\n` +
+          `     b. Aljabar: SPLTV (maks 3 variabel), SPtLDV, Program Linear & optimasi fungsi objektif, Fungsi (linear, kuadrat, rasional, komposisi, invers), Barisan & Deret (aritmetika, geometri, pertumbuhan, peluruhan, bunga tunggal & majemuk).\n` +
+          `     c. Geometri dan Pengukuran: Geometri ruang/dimensi 3 (jarak titik-garis/bidang, sudut), kesebangunan/Pythagoras, Transformasi Geometri & komposisinya, luas permukaan & volume bangun ruang.\n` +
+          `     d. Trigonometri: Perbandingan trigonometri (sin, cos, tan, sec, csc, cot), sudut berelasi & aplikasi sudut elevasi/depresi.\n` +
+          `     e. Data dan Peluang: Histogram/ogive/distribusi frekuensi, ukuran pemusatan & penyebaran data tunggal/kelompok, aturan pencacahan (permutasi, kombinasi) & peluang kejadian majemuk.\n` +
+          `  2) ATURAN MUTLAK LARANGAN NOMOR INDEKS (..): DILARANG KERAS memunculkan nomor kurung seperti (1), (2), (13) pada kalimat soal, opsi, atau indikatorSoal!\n` +
+          `  3) VARIASI 4 BENTUK SOAL RESMI TKA SMA/SMK: Pilihan Ganda (5 opsi A–E), Pilihan Ganda Kompleks, Pernyataan Benar/Salah (tabel), dan Menjodohkan.\n` +
+          `  4) KOMBINASI STIMULUS (65%–75%) & STANDALONE (25%–35%): Gunakan data statistik/keuangan/geometri kontekstual di "stimulusList" serta soal mandiri konsep aljabar/trigonometri ("stimulusId": "").`
+      );
+    } else if (jenjangUpper.includes('SMP') || jenjangUpper.includes('MTS')) {
+      sections.push(
+        `- ARSITEKTUR KHUSUS TKA NUMERASI SMP/MTs (MATEMATIKA — Perka BSKAP No. 047/H/AN/2025):\n` +
+          `  1) FOKUS DOMAIN & 4 ELEMEN RESMI SMP/MTs (DILARANG KERAS memakai materi SD seperti jam analog!):\n` +
+          `     a. Bilangan (Bilangan Real): Bilangan bulat, rasional/irasional, pangkat bulat, akar, notasi ilmiah, faktorisasi prima, rasio/skala/laju, perbandingan senilai & berbalik nilai.\n` +
+          `     b. Aljabar: PLSV, PtLSV, SPLDV, operasi bentuk aljabar, Relasi & Fungsi (domain, kodomain, range, grafik), Barisan & Deret berhingga.\n` +
+          `     c. Geometri dan Pengukuran: Sudut garis sejajar/transversal, Teorema Pythagoras, kesebangunan & kekongruenan, jaring-jaring & volume prisma/limas/tabung/kerucut/bola, Transformasi Geometri tunggal (refleksi, translasi, rotasi, dilatasi), luas lingkaran & bangun gabungan.\n` +
+          `     d. Data dan Peluang: Diagram batang/garis/lingkaran, mean/median/modus/jangkauan, perbandingan pemusatan & penyebaran data, peluang & frekuensi relatif kejadian tunggal.\n` +
+          `  2) ATURAN MUTLAK LARANGAN NOMOR INDEKS (..): DILARANG KERAS memunculkan nomor kurung seperti (1), (2), (13) pada kalimat soal, opsi, atau indikatorSoal!\n` +
+          `  3) VARIASI 4 BENTUK SOAL RESMI TKA SMP/MTs: Pilihan Ganda (4 opsi A–D), Pilihan Ganda Kompleks, Pernyataan Benar/Salah (tabel), dan Menjodohkan.\n` +
+          `  4) KOMBINASI STIMULUS (65%–75%) & STANDALONE (25%–35%): Sajikan tabel/grafik/sketsa kontekstual di "stimulusList" serta soal mandiri SPLDV/Pythagoras/peluang ("stimulusId": "").`
+      );
+    } else {
+      sections.push(
+        `- ARSITEKTUR KHUSUS TKA NUMERASI SD/MI (MATEMATIKA — Perka BSKAP No. 047/H/AN/2025):\n` +
+          `  1) FOKUS DOMAIN & 3 ELEMEN RESMI SD/MI:\n` +
+          `     a. Bilangan (Bilangan Rasional): Pecahan senilai, perbandingan & pengurutan berbagai bentuk bilangan (cacah, pecahan, desimal, persen), faktor & bilangan prima, operasi hitung empat angka, pemodelan matematika, diagram alir aritmetika, operasi hitung campuran pecahan & bilangan asli, persamaan sederhana, KPK & FPB.\n` +
+          `     b. Geometri dan Pengukuran: Objek Geometri (ciri bangun datar, segi banyak tidak beraturan, konstruksi bangun ruang & visualisasi spasial tampak depan/atas/samping, segiempat/segitiga/lingkaran) serta Pengukuran (satuan baku panjang & berat, representasi visual volume, kesetimbangan neraca, durasi waktu jam analog, keliling & luas bangun datar gabungan segitiga/persegi panjang, besar sudut kontekstual).\n` +
+          `     c. Data dan Ketidakpastian: Penyajian & penggunaan data (evaluasi kesalahan diagram batang, interpretasi tabel/diagram batang, analisis data kategori tertentu, pemecahan masalah kontekstual berbasis data).\n` +
+          `  2) ATURAN MUTLAK LARANGAN NOMOR INDEKS (..): DILARANG KERAS memunculkan nomor kurung seperti (1), (2), (13), (26), dst. baik di dalam kalimat soal, pilihan jawaban, maupun indikatorSoal!\n` +
+          `  3) VARIASI 4 BENTUK SOAL RESMI: Dalam satu paket soal, wajib hadirkan variasi seimbang dari 4 bentuk soal resmi TKA:\n` +
+          `     - Pilihan Ganda (PG reguler 4 opsi A-D).\n` +
+          `     - Pilihan Ganda Kompleks (PGK kotak centang, multi-jawaban benar).\n` +
+          `     - Pernyataan Benar/Salah (tabel pernyataan verifikasi hitungan/klaim matematis dengan kolom Benar / Salah).\n` +
+          `     - Menjodohkan (pasangan premis operasi/bangun/satuan dengan respon/nilai yang tepat).\n` +
+          `  4) KOMBINASI SOAL BERBASIS STIMULUS & SOAL STANDALONE:\n` +
+          `     - Soal Berbasis Stimulus (65%–75%): Mengacu pada stimulus data numerik di "stimulusList" (tabel angka kontekstual, denah/neraca, diagram batang) yang menaungi 2–4 butir soal.\n` +
+          `     - Soal Mandiri / Standalone (25%–35%): Soal to-the-point tanpa wacana besar ("stimulusId": ""), seperti hitung cepat KPK/FPB, durasi jam analog, operasi pecahan senilai, atau identifikasi sifat bangun datar.`
+      );
+    }
+  } else if (isTKAPilihan) {
     sections.push(
-      `- ARSITEKTUR KHUSUS TKA NUMERASI (MATEMATIKA ${jenjangUpper}):\n` +
-        `  1) FOKUS DOMAIN & 3 ELEMEN RESMI:\n` +
-        `     a. Bilangan (Bilangan Rasional): Pecahan senilai, perbandingan & pengurutan berbagai bentuk bilangan (cacah, pecahan, desimal, persen), faktor & bilangan prima, operasi hitung empat angka, pemodelan matematika, diagram alir aritmetika, operasi hitung campuran pecahan & bilangan asli, persamaan sederhana, KPK & FPB.\n` +
-        `     b. Geometri dan Pengukuran: Objek Geometri (ciri bangun datar, segi banyak tidak beraturan, konstruksi bangun ruang & visualisasi spasial tampak depan/atas/samping, segiempat/segitiga/lingkaran) serta Pengukuran (satuan baku panjang & berat, representasi visual volume, kesetimbangan neraca, durasi waktu jam analog, keliling & luas bangun datar gabungan segitiga/persegi panjang, besar sudut kontekstual).\n` +
-        `     c. Data dan Ketidakpastian: Penyajian & penggunaan data (evaluasi kesalahan diagram batang, interpretasi tabel/diagram batang, analisis data kategori tertentu, pemecahan masalah kontekstual berbasis data).\n` +
-        `  2) ATURAN MUTLAK LARANGAN NOMOR INDEKS (..): DILARANG KERAS memunculkan nomor kurung seperti (1), (2), (13), (26), dst. baik di dalam kalimat soal, pilihan jawaban, maupun indikatorSoal!\n` +
-        `  3) VARIASI 4 BENTUK SOAL RESMI: Dalam satu paket soal, wajib hadirkan variasi seimbang dari 4 bentuk soal resmi TKA:\n` +
-        `     - Pilihan Ganda (PG reguler 4 opsi A-D).\n` +
-        `     - Pilihan Ganda Kompleks (PGK kotak centang, multi-jawaban benar).\n` +
-        `     - Pernyataan Benar/Salah (tabel pernyataan verifikasi hitungan/klaim matematis dengan kolom Benar / Salah).\n` +
-        `     - Menjodohkan (pasangan premis operasi/bangun/satuan dengan respon/nilai yang tepat).\n` +
-        `  4) KOMBINASI SOAL BERBASIS STIMULUS & SOAL STANDALONE:\n` +
-        `     - Soal Berbasis Stimulus (65%–75%): Mengacu pada stimulus data numerik di "stimulusList" (tabel angka kontekstual, denah/neraca, diagram batang) yang menaungi 2–4 butir soal.\n` +
-        `     - Soal Mandiri / Standalone (25%–35%): Soal to-the-point tanpa wacana besar ("stimulusId": ""), seperti hitung cepat KPK/FPB, durasi jam analog, operasi pecahan senilai, atau identifikasi sifat bangun datar.`
+      `- ARSITEKTUR KHUSUS TKA MATA PELAJARAN PILIHAN SMA/MA/SMK (Perka BSKAP No. 045/H/AN/2025):\n` +
+        `  1) KEDALAMAN DISIPLIN ILMU (${ctx.mapelPilihanTKA || ctx.mapel}): Rumuskan butir soal berstandar seleksi akademik lanjut (setara pengakuan mutu nasional & jalur prestasi) yang menguji penalaran disiplin ilmu secara autentik — BUKAN hafalan definisi permukaan.\n` +
+        `  2) 3 LEVEL KOGNITIF RESMI TKA: Level 1 (Pemahaman/Knowing), Level 2 (Aplikasi/Applying), dan Level 3 (Penalaran/Reasoning — sintesis data eksperimen/sumber primer/studi kasus).\n` +
+        `  3) VARIASI FORMAT RESMI SMA/SMK: Gunakan 5 opsi (A–E) pada Pilihan Ganda reguler, serta kombinasikan dengan Pilihan Ganda Kompleks, Pernyataan Benar/Salah (tabel), dan Menjodohkan.\n` +
+        `  4) STIMULUS CLUSTER (65%–75%) + STANDALONE (25%–35%): Sajikan wacana/data/eksperimen/kasus usaha di "stimulusList" dan soal mandiri tajam pada konsep inti ("stimulusId": "").`
     );
   } else if (isTKAInggris) {
     const cefrBand = getEnglishCEFRBand(ctx.jenjang, ctx.fase);
@@ -184,28 +229,36 @@ export function buildRuntimeAssessmentSkillPrompt(ctx: AssessmentSkillContext): 
         : '100–160 kata';
     sections.push(
       `- ARSITEKTUR KHUSUS TKA LITERASI BAHASA INGGRIS (${jenjangUpper} — ${cefrBand}):\n` +
-        `  1) WAJIB 100% FULL ENGLISH (ZERO INDONESIAN): Seluruh teks bacaan di "stimulusList" ("judul" dan "teks" sepanjang ${wordRange}), "pertanyaan", "opsiTambahan", "pernyataanBenarSalah" ("pernyataan" dalam Bahasa Inggris & "kunci" wajib "True"/"False"), "pasanganMenjodohkan", dan "soalABKList" WAJIB ditulis 100% dalam Bahasa Inggris alami sesuai ${cefrBand}. DILARANG ada satu kata pun Bahasa Indonesia di naskah siswa!\n` +
+        `  1) WAJIB 100% FULL ENGLISH (ZERO INDONESIAN): Seluruh teks bacaan di "stimulusList" ("judul" dan "teks" sepanjang ${wordRange}), "pertanyaan", "opsiTambahan", "pernyataanBenarSalah" ("pernyataan" dalam Bahasa Inggris & "kunci" wajib "True"/"False"), "pasanganMenjodohkan", dan "soalABKList" WAJIB ditulis 100% dalam Bahasa Inggris alami sesuai ${cefrBand}. DILARANG ada satu kata pun Bahasa Indonesia di naskah murid!\n` +
         `  2) KOMPETENSI YANG DIUJI: Mencakup Textual Comprehension (detail eksplisit, klasifikasi), Inferential Comprehension (main idea, implied meaning, communicative purpose, author's tone/attitude, predicting outcomes), dan Evaluation & Appreciation (fact vs opinion, validity of arguments, real-life relevance).\n` +
         `  3) PEMBAHASAN & KISI-KISI PEGANGAN GURU: Bagian "pembahasan" dan "indikatorSoal" boleh ditulis dalam Bahasa Indonesia / Dwibahasa dengan kutipan bukti kalimat Bahasa Inggris dari teks.`
     );
   } else if (isSulingjar) {
     sections.push(
-      `- ARSITEKTUR KHUSUS TKA SURVEI LINGKUNGAN BELAJAR (SULINGJAR):\n` +
-        `  1) BUKAN TES HAFALAN MATA PELAJARAN: Jangan membuat soal rumus atau hafalan materi pelajaran! Instrumen ini adalah asesmen Situational Judgement Test (SJT) & evaluasi iklim satuan pendidikan sesuai standar Pusmendik.\n` +
+      `- ARSITEKTUR KHUSUS TKA SURVEI LINGKUNGAN BELAJAR (SULINGJAR — Permendikdasmen No. 6/2026 & Pusmendik BKPDM):\n` +
+        `  1) BUKAN TES HAFALAN MATA PELAJARAN: Jangan membuat soal rumus atau hafalan materi pelajaran! Instrumen ini adalah asesmen Situational Judgement Test (SJT) & evaluasi iklim satuan pendidikan sesuai standar Pusmendik BKPDM Kemendikdasmen.\n` +
         `  2) 5 DIMENSI UTAMA SULINGJAR YANG WAJIB DICAKUP:\n` +
-        `     a) Iklim Keamanan Satuan Pendidikan (pencegahan & penanganan perundungan/bullying, kekerasan fisik/psikis, intoleransi).\n` +
+        `     a) Iklim Keamanan & Budaya Sekolah Aman dan Nyaman (Permendikdasmen No. 6 Tahun 2026: pencegahan & penanganan perundungan/bullying, kekerasan fisik/psikis, keamanan digital, intoleransi).\n` +
         `     b) Iklim Kebinekaan & Inklusivitas (toleransi keberagaman latar belakang, ramah disabilitas/ABK, kesetaraan hak belajar).\n` +
-        `     c) Kualitas Pembelajaran di Kelas (manajemen kelas positif, dukungan afektif guru, aktivasi kognitif & diskusi kritis).\n` +
-        `     d) Refleksi & Perbaikan Pembelajaran (kolaborasi antarpendidik, umpan balik konstruktif).\n` +
+        `     c) Kualitas Pembelajaran Mendalam di Kelas (manajemen kelas positif, dukungan afektif guru, aktivasi kognitif & diskusi kritis).\n` +
+        `     d) Refleksi & Perbaikan Pembelajaran (kolaborasi antarpendidik di komunitas belajar / Ruang GTK, umpan balik konstruktif).\n` +
         `     e) Kepemimpinan & Kebijakan Sekolah yang Berpihak pada Murid.\n` +
-        `  3) KONSTRUKSI BUTIR & INTERPRETASI: Setiap soal menyajikan skenario kasus nyata di lingkungan sekolah. Pilihan jawaban merepresentasikan gradasi tindakan/kebijakan (dari yang kurang tepat hingga yang paling berpihak pada keselamatan, inklusivitas, dan kualitas belajar). Pada "pembahasan", jelaskan Pedoman Interpretasi Dimensi Sulingjar dan mengapa respons kunci mencerminkan iklim belajar yang positif.`
+        `  3) KONSTRUKSI BUTIR & INTERPRETASI: Setiap soal menyajikan skenario kasus nyata di lingkungan sekolah. Pilihan jawaban merepresentasikan gradasi tindakan/kebijakan (dari yang kurang tepat hingga yang paling berpihak pada keselamatan, inklusivitas, dan kualitas belajar murid). Pada "pembahasan", jelaskan Pedoman Interpretasi Dimensi Sulingjar dan mengapa respons kunci mencerminkan iklim belajar yang positif.`
     );
   } else if (isSurveiKarakter) {
     sections.push(
-      `- ARSITEKTUR KHUSUS TKA SURVEI KARAKTER:\n` +
-        `  1) BUKAN TES AKADEMIK MATA PELAJARAN: Jangan membuat soal pengetahuan kognitif mapel! Instrumen ini mengukur kematangan karakter dan nilai etika peserta didik melalui studi kasus Dilema Moral & Situational Judgement Test (SJT).\n` +
-        `  2) 6 DIMENSI KARAKTER UTAMA YANG WAJIB DICAKUP: (a) Beriman, Bertakwa, & Berakhlak Mulia (integritas, kejujuran, empati), (b) Berkebinekaan Global (menghargai perbedaan budaya/pendapat, anti-prasangka), (c) Bergotong Royong (kolaborasi, kepedulian sosial, berbagi beban kerja), (d) Mandiri (regulasi emosi, inisiatif, tanggung jawab atas kesalahan), (e) Bernalar Kritis (cek fakta sebelum menyebar informasi/hoaks, objektif), dan (f) Kreatif (mencari solusi alternatif yang konstruktif).\n` +
-        `  3) KONSTRUKSI SKENARIO DILEMA NYATA: Sajikan dilema keseharian siswa (misal: konflik kerja kelompok, menemukan kecurangan teman dekat, perdebatan di media sosial, atau dilema tanggung jawab). Hindari opsi jawaban yang terlalu hitam-putih; buat seluruh opsi tampak wajar dilakukan siswa, di mana kunci jawaban mewakili kematangan karakter tertinggi. Pada "pembahasan", uraikan Rubrik Gradasi Karakter untuk setiap opsi.`
+      `- ARSITEKTUR KHUSUS TKA SURVEI KARAKTER (8 DIMENSI PROFIL LULUSAN — Permendikdasmen No. 10 Tahun 2025):\n` +
+        `  1) BUKAN TES AKADEMIK MATA PELAJARAN: Jangan membuat soal pengetahuan kognitif mapel! Instrumen ini mengukur kematangan karakter dan nilai etika murid melalui studi kasus Dilema Moral & Situational Judgement Test (SJT).\n` +
+        `  2) 8 DIMENSI PROFIL LULUSAN YANG WAJIB DICAKUP (Permendikdasmen No. 10/2025):\n` +
+        `     (1) Keimanan dan Ketakwaan terhadap Tuhan YME (integritas, kejujuran, empati, akhlak mulia),\n` +
+        `     (2) Kewargaan (cinta tanah air, menghargai keberagaman, taat aturan & demokratis),\n` +
+        `     (3) Penalaran Kritis (cek fakta sebelum menyebar informasi/hoaks, objektif, logis),\n` +
+        `     (4) Kreativitas (mencari solusi alternatif konstruktif & orisinal),\n` +
+        `     (5) Kolaborasi (kerja sama tim, peduli sosial, berbagi tanggung jawab),\n` +
+        `     (6) Kemandirian (regulasi emosi, inisiatif, tanggung jawab atas pilihan sendiri),\n` +
+        `     (7) Kesehatan (pola hidup sehat jasmani-rohani, kebersihan, keseimbangan gawai/tidur — selaras 7 KAIH),\n` +
+        `     (8) Komunikasi (menyampaikan pendapat santun, mendengarkan aktif, bijak bermedia digital).\n` +
+        `  3) KONSTRUKSI SKENARIO DILEMA NYATA: Sajikan dilema keseharian murid (misal: konflik kerja kelompok, menemukan kecurangan teman dekat, perdebatan di media sosial, menjaga kebugaran/kesehatan mental, atau dilema tanggung jawab). Hindari opsi jawaban yang terlalu hitam-putih; buat seluruh opsi tampak wajar dilakukan murid, di mana kunci jawaban mewakili kematangan karakter tertinggi. Pada "pembahasan", uraikan Rubrik Gradasi Karakter untuk setiap opsi serta cantumkan Dimensi Profil Lulusan yang diukur.`
     );
   } else if (isTryOut) {
     sections.push(

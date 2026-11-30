@@ -5,7 +5,7 @@ import { Printer, Plus, Trash2, Sparkles, AlertCircle, Save, Target, School, Use
 import PrintSupportModal from './PrintSupportModal';
 import AIVisualGenerator from './AIVisualGenerator';
 import PDFRemixUpload from './PDFRemixUpload';
-import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 import { GoogleGenAI, Type } from '../lib/genai';
 import { useAuth } from '../AuthContext';
 import AIAssistedInput from './AIAssistedInput';
@@ -42,6 +42,7 @@ export default function KKTP() {
     mapel: 'bahasa-indonesia',
     topikMateri: '',
     isCustomTopik: false,
+    pendekatanKKTP: 'interval' as 'interval' | 'deskripsi' | 'rubrik',
     tahunPelajaran: `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
     kepalaSekolah: '',
     nipKepalaSekolah: '',
@@ -56,7 +57,15 @@ export default function KKTP() {
   const [useLogo, setUseLogo] = useLocalStorage<boolean>('KKTP_useLogo', false);
   const [logoUrl, setLogoUrl] = useLocalStorage<string | null>('KKTP_logoUrl', null);
 
-  const [tujuanPembelajaran, setTujuanPembelajaran] = useLocalStorage('KKTP_tujuanPembelajaran', [{ kode: '', deskripsi: '' }]);
+  const [tujuanPembelajaran, setTujuanPembelajaran] = useLocalStorage<Array<{
+    kode: string;
+    deskripsi: string;
+    kriteriaMemadai?: string;
+    baruBerkembang?: string;
+    layak?: string;
+    cakap?: string;
+    mahir?: string;
+  }>>('KKTP_tujuanPembelajaran', [{ kode: '', deskripsi: '' }]);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   // Sync dropdowns
@@ -65,7 +74,7 @@ export default function KKTP() {
     const firstPhase = phases[0]?.id || '';
     const classes = phaseClassMap[formData.eduLevel]?.classes[firstPhase] || [];
     const firstClass = classes[0]?.id || '';
-    const subjects = subjectsByLevel[formData.eduLevel] || [];
+    const subjects = getSubjectsForLevelAndPhase(formData.eduLevel, firstPhase);
     const firstSubject = subjects[0]?.id || '';
     const topics = topicsBySubject[firstSubject] || topicsBySubject['default'];
     const firstTopic = topics[0] || '';
@@ -82,7 +91,12 @@ export default function KKTP() {
 
   useEffect(() => {
     const classes = phaseClassMap[formData.eduLevel]?.classes[formData.fase] || [];
-    setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
+    const subjects = getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase);
+    setFormData(prev => ({
+      ...prev,
+      kelas: classes[0]?.id || '',
+      mapel: subjects.some(s => s.id === prev.mapel) ? prev.mapel : (subjects[0]?.id || prev.mapel)
+    }));
   }, [formData.fase, formData.eduLevel]);
 
   useEffect(() => {
@@ -96,7 +110,7 @@ export default function KKTP() {
         ...prev,
         guruMapel: profile.displayName || prev.guruMapel,
         nipGuruMapel: profile.nip || prev.nipGuruMapel,
-        eduLevel: profile.jenjang?.toLowerCase() || prev.eduLevel,
+        eduLevel: normalizeJenjang(profile.jenjang),
         satuanPendidikan: profile.namaSekolah || prev.satuanPendidikan,
         kepalaSekolah: profile.kepalaSekolah || prev.kepalaSekolah,
         jenisNipKepalaSekolah: profile.jenisNipKepalaSekolah || prev.jenisNipKepalaSekolah,
@@ -114,26 +128,44 @@ export default function KKTP() {
     try {
       const ai = new GoogleGenAI({});
       
-      const subjectLabel = subjectsByLevel[formData.eduLevel]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
+      const subjectLabel = getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase).find(s => s.id === formData.mapel)?.label || subjectsByLevel[formData.eduLevel]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
       const faseLabel = phaseClassMap[formData.eduLevel]?.phases.find(p => p.id === formData.fase)?.label || formData.fase;
       const kelasLabel = phaseClassMap[formData.eduLevel]?.classes[formData.fase]?.find(c => c.id === formData.kelas)?.label || formData.kelas;
+      const cpTeks = getCPText(formData.mapel, formData.fase, formData.eduLevel);
+      const cpSitasi = getCPCitation(formData.mapel);
+      const pendekatan = formData.pendekatanKKTP || 'interval';
+      const pendekatanLabel =
+        pendekatan === 'deskripsi'
+          ? 'Deskripsi Kriteria (Memadai / Tidak Memadai)'
+          : pendekatan === 'rubrik'
+          ? 'Rubrik 4 Tahap (Baru Berkembang, Layak, Cakap, Mahir)'
+          : 'Interval Nilai (0–49%, 50–69%, 70–89%, 90–100%)';
 
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
-Buatkan daftar Tujuan Pembelajaran (TP) untuk Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) Kurikulum Merdeka:
+Buatkan daftar Tujuan Pembelajaran (TP) dan Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) sesuai **Panduan Pembelajaran dan Asesmen (PPA) Revisi 2025 Kemendikdasmen**:
 Mata Pelajaran: ${subjectLabel}
 Topik/Materi: ${formData.topikMateri}
 Fase: ${faseLabel}
 Kelas: ${kelasLabel}
+Pendekatan KKTP Pilihan: ${pendekatanLabel}
+${cpTeks ? `Capaian Pembelajaran Resmi (${cpSitasi}): ${cpTeks}` : ''}
 
 ${formData.remixText ? `INSTRUKSI REMIX:
-Gunakan teks referensi berikut sebagai dasar utama pembuatan TP. Remix dan kembangkan konten ini agar sesuai dengan kurikulum merdeka dan target audiens di atas:
+Gunakan teks referensi berikut sebagai dasar utama pembuatan TP & KKTP. Remix dan kembangkan agar sesuai dengan standar Kemendikdasmen 2025–2026:
 ---
 ${formData.remixText}
 ---` : ''}
 
-Berikan hasil dalam format JSON array of objects dengan properti "kode" (string, contoh: 1.1, 1.2) dan "deskripsi" (string, penjelasan TP yang spesifik dan operasional).
-Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
+WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik") pada seluruh deskripsi TP dan kriteria.
+Berikan hasil dalam format JSON array of objects (minimal 3–5 TP operasional yang terukur) dengan properti:
+- "kode": kode TP (contoh: 1.1, 1.2)
+- "deskripsi": rumusan Tujuan Pembelajaran yang spesifik, operasional, dan berorientasi Pembelajaran Mendalam
+- "kriteriaMemadai": indikator konkret bukti ketercapaian murid untuk pendekatan Deskripsi Kriteria (kapan murid dinyatakan Memadai)
+- "baruBerkembang": deskripsi capaian tahap Baru Berkembang (belum mencapai ketuntasan)
+- "layak": deskripsi capaian tahap Layak (mulai memahami sebagian konsep)
+- "cakap": deskripsi capaian tahap Cakap (mencapai ketercapaian/tuntas secara mandiri)
+- "mahir": deskripsi capaian tahap Mahir (melampaui ketercapaian, mampu mentransfer/merefleksikan ke konteks baru)`;
 
       const response = await ai.models.generateContent({
         model: selectedModel,
@@ -146,7 +178,12 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
               type: Type.OBJECT,
               properties: {
                 kode: { type: Type.STRING },
-                deskripsi: { type: Type.STRING }
+                deskripsi: { type: Type.STRING },
+                kriteriaMemadai: { type: Type.STRING },
+                baruBerkembang: { type: Type.STRING },
+                layak: { type: Type.STRING },
+                cakap: { type: Type.STRING },
+                mahir: { type: Type.STRING }
               },
               required: ["kode", "deskripsi"]
             }
@@ -186,9 +223,16 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
     const printWindow = createPrintWindow();
     if (!printWindow) return;
 
-    const subjectLabel = subjectsByLevel[formData.eduLevel]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
+    const subjectLabel = getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase).find(s => s.id === formData.mapel)?.label || subjectsByLevel[formData.eduLevel]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
     const faseLabel = phaseClassMap[formData.eduLevel]?.phases.find(p => p.id === formData.fase)?.label || formData.fase;
     const kelasLabel = phaseClassMap[formData.eduLevel]?.classes[formData.fase]?.find(c => c.id === formData.kelas)?.label || formData.kelas;
+    const pendekatan = formData.pendekatanKKTP || 'interval';
+    const pendekatanTitle =
+      pendekatan === 'deskripsi'
+        ? 'Pendekatan Deskripsi Kriteria (PPA Revisi 2025)'
+        : pendekatan === 'rubrik'
+        ? 'Pendekatan Rubrik 4 Tahap (PPA Revisi 2025)'
+        : 'Pendekatan Interval Nilai (PPA Revisi 2025)';
 
     const isKemenag = formData.satuanPendidikan?.toLowerCase().includes('madrasah') || 
                       formData.satuanPendidikan?.toLowerCase().includes(' mi ') || 
@@ -198,17 +242,142 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
                       formData.satuanPendidikan?.toLowerCase().startsWith('ma ') ||
                       ['al-quran-hadis', 'akidah-akhlak', 'fikih', 'ski', 'bahasa-arab'].includes(formData.mapel);
 
-    const rowsHtml = tujuanPembelajaran.map((tp, index) => `
-      <tr>
-        <td style="border: 1px solid black; padding: 8px; text-align: center;">${index + 1}</td>
-        <td style="border: 1px solid black; padding: 8px; text-align: center;">${tp.kode}</td>
-        <td style="border: 1px solid black; padding: 8px;">${tp.deskripsi}</td>
-        <td style="border: 1px solid black; padding: 8px;"></td>
-        <td style="border: 1px solid black; padding: 8px;"></td>
-        <td style="border: 1px solid black; padding: 8px;"></td>
-        <td style="border: 1px solid black; padding: 8px;"></td>
-      </tr>
-    `).join('');
+    const kktpTableAndNoteHtml = pendekatan === 'deskripsi'
+      ? `
+          <table class="kktp-table">
+              <thead>
+                  <tr>
+                      <th style="width: 5%;">NO.</th>
+                      <th style="width: 10%;">KODE TP</th>
+                      <th style="width: 35%;">Tujuan Pembelajaran (TP)</th>
+                      <th style="width: 32%;">Kriteria / Indikator Ketercapaian Murid</th>
+                      <th class="bg-green" style="width: 9%;">Memadai</th>
+                      <th class="bg-pink" style="width: 9%;">Tidak Memadai</th>
+                  </tr>
+              </thead>
+              <tbody>
+                  ${tujuanPembelajaran.map((tp, index) => `
+                    <tr>
+                      <td style="border: 1px solid black; padding: 8px; text-align: center;">${index + 1}</td>
+                      <td style="border: 1px solid black; padding: 8px; text-align: center;">${tp.kode}</td>
+                      <td style="border: 1px solid black; padding: 8px;">${tp.deskripsi}</td>
+                      <td style="border: 1px solid black; padding: 8px;">${tp.kriteriaMemadai || 'Murid menunjukkan pemahaman dan keterampilan sesuai indikator TP.'}</td>
+                      <td style="border: 1px solid black; padding: 8px; text-align: center;"></td>
+                      <td style="border: 1px solid black; padding: 8px; text-align: center;"></td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+          </table>
+          <table class="keterangan-table">
+              <tr>
+                  <th rowspan="2">KESIMPULAN</th>
+                  <td>Tercapai</td>
+                  <td>: Murid dianggap mencapai tujuan pembelajaran jika minimal 75% (atau mayoritas) kriteria berstatus <strong>Memadai</strong>.</td>
+              </tr>
+              <tr>
+                  <td>Belum Tercapai</td>
+                  <td>: Jika ada kriteria berstatus <strong>Tidak Memadai</strong>, guru melakukan intervensi/bimbingan remedial pada kriteria spesifik tersebut.</td>
+              </tr>
+          </table>
+        `
+      : pendekatan === 'rubrik'
+      ? `
+          <table class="kktp-table">
+              <thead>
+                  <tr>
+                      <th rowspan="2" style="width: 4%;">NO.</th>
+                      <th rowspan="2" style="width: 8%;">KODE<br/>TP</th>
+                      <th rowspan="2" style="width: 24%;">Tujuan Pembelajaran (TP)</th>
+                      <th colspan="4">Tahap Perkembangan Ketercapaian Murid (Rubrik PPA Revisi 2025)</th>
+                  </tr>
+                  <tr>
+                      <th class="bg-pink" style="width: 16%;">Baru Berkembang</th>
+                      <th class="bg-yellow" style="width: 16%;">Layak</th>
+                      <th class="bg-green" style="width: 16%;">Cakap</th>
+                      <th class="bg-cyan" style="width: 16%;">Mahir</th>
+                  </tr>
+              </thead>
+              <tbody>
+                  ${tujuanPembelajaran.map((tp, index) => `
+                    <tr>
+                      <td style="border: 1px solid black; padding: 6px; text-align: center;">${index + 1}</td>
+                      <td style="border: 1px solid black; padding: 6px; text-align: center;">${tp.kode}</td>
+                      <td style="border: 1px solid black; padding: 6px;">${tp.deskripsi}</td>
+                      <td style="border: 1px solid black; padding: 6px; font-size: 8.5pt;">${tp.baruBerkembang || 'Memerlukan bimbingan intensif untuk memahami konsep dasar.'}</td>
+                      <td style="border: 1px solid black; padding: 6px; font-size: 8.5pt;">${tp.layak || 'Mulai memahami sebagian konsep dengan bantuan minimal.'}</td>
+                      <td style="border: 1px solid black; padding: 6px; font-size: 8.5pt;">${tp.cakap || 'Mampu menerapkan konsep secara mandiri dan tepat.'}</td>
+                      <td style="border: 1px solid black; padding: 6px; font-size: 8.5pt;">${tp.mahir || 'Mampu menganalisis, merefleksi, dan mentransfer konsep ke konteks baru.'}</td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+          </table>
+          <table class="keterangan-table">
+              <tr>
+                  <th rowspan="2">KESIMPULAN</th>
+                  <td>Tercapai</td>
+                  <td>: Murid dianggap mencapai tujuan pembelajaran apabila minimal berada pada tahap <strong>Cakap</strong>.</td>
+              </tr>
+              <tr>
+                  <td>Tindak Lanjut</td>
+                  <td>: Tahap <strong>Baru Berkembang / Layak</strong> diberikan bimbingan remedial terfokus; tahap <strong>Mahir</strong> diberikan tantangan pengayaan.</td>
+              </tr>
+          </table>
+        `
+      : `
+          <table class="kktp-table">
+              <thead>
+                  <tr>
+                      <th rowspan="2" style="width: 5%;">NO.</th>
+                      <th rowspan="2" style="width: 10%;">KODE<br/>TP</th>
+                      <th rowspan="2" style="width: 45%;">Tujuan Pembelajaran (TP)</th>
+                      <th colspan="4">Skala atau Interval Nilai</th>
+                  </tr>
+                  <tr>
+                      <th class="bg-pink" style="width: 10%;">(0 – 49) %<br/>Belum Tuntas<br/>Remedial<br/>Semua</th>
+                      <th class="bg-yellow" style="width: 10%;">(50 – 69) %<br/>Belum Tuntas<br/>Remedial<br/>Sebagian</th>
+                      <th class="bg-green" style="width: 10%;">(70 – 89) %<br/>Sudah<br/>Tuntas</th>
+                      <th class="bg-cyan" style="width: 10%;">(90 – 100) %<br/>Sudah Tuntas<br/>Pengayaan</th>
+                  </tr>
+              </thead>
+              <tbody>
+                  ${tujuanPembelajaran.map((tp, index) => `
+                    <tr>
+                      <td style="border: 1px solid black; padding: 8px; text-align: center;">${index + 1}</td>
+                      <td style="border: 1px solid black; padding: 8px; text-align: center;">${tp.kode}</td>
+                      <td style="border: 1px solid black; padding: 8px;">${tp.deskripsi}</td>
+                      <td style="border: 1px solid black; padding: 8px;"></td>
+                      <td style="border: 1px solid black; padding: 8px;"></td>
+                      <td style="border: 1px solid black; padding: 8px;"></td>
+                      <td style="border: 1px solid black; padding: 8px;"></td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+          </table>
+          
+          <table class="keterangan-table">
+              <tr>
+                  <th rowspan="4">KETERANGAN</th>
+                  <td>(0 – 49) %</td>
+                  <td>: Remedial Seluruh Bagian</td>
+                  <td>Belum Mencapai Ketuntasan</td>
+              </tr>
+              <tr>
+                  <td>(50 – 69) %</td>
+                  <td>: Remedial Sebagian</td>
+                  <td>Belum Mencapai Ketuntasan</td>
+              </tr>
+              <tr>
+                  <td>(70 – 89) %</td>
+                  <td>: Tidak Remedial</td>
+                  <td>Mencapai Ketuntasan</td>
+              </tr>
+              <tr>
+                  <td>(90 – 100) %</td>
+                  <td>: Pengayaan</td>
+                  <td>Melampaui Ketuntasan</td>
+              </tr>
+          </table>
+        `;
 
     const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]')).map(el => el.outerHTML).join('\n');
     printWindow.document.write(`
@@ -293,7 +462,7 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
                   KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)
               </h3>
               <div style="font-size: 10pt; margin-top: 5px; font-style: italic;">
-                  Kurikulum Merdeka (Sesuai Panduan Pembelajaran dan Asesmen)
+                  ${pendekatanTitle} — Standar Kemendikdasmen
               </div>
           </div>
           
@@ -302,52 +471,11 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
               <tr><td>FASE</td><td>:</td><td>${faseLabel}</td></tr>
               <tr><td>KELAS/SEMESTER</td><td>:</td><td>${kelasLabel} / ${formData.semester === '1' ? 'Ganjil' : 'Genap'}</td></tr>
               <tr><td>MATA PELAJARAN</td><td>:</td><td>${subjectLabel}</td></tr>
+              <tr><td>PENDEKATAN KKTP</td><td>:</td><td>${pendekatanTitle}</td></tr>
               <tr><td>TAHUN PELAJARAN</td><td>:</td><td>${formData.tahunPelajaran}</td></tr>
           </table>
           
-          <table class="kktp-table">
-              <thead>
-                  <tr>
-                      <th rowspan="2" style="width: 5%;">NO.</th>
-                      <th rowspan="2" style="width: 10%;">KODE<br/>TP</th>
-                      <th rowspan="2" style="width: 45%;">Tujuan Pembelajaran (TP)</th>
-                      <th colspan="4">Skala atau Interval Nilai</th>
-                  </tr>
-                  <tr>
-                      <th class="bg-pink" style="width: 10%;">(0 – 49) %<br/>Belum Tuntas<br/>Remidial<br/>Semua</th>
-                      <th class="bg-yellow" style="width: 10%;">(50 – 69) %<br/>Belum Tuntas<br/>Remidial<br/>Sebagian</th>
-                      <th class="bg-green" style="width: 10%;">(70 – 89) %<br/>Sudah<br/>Tuntas</th>
-                      <th class="bg-cyan" style="width: 10%;">(90 – 100) %<br/>Sudah Tuntas<br/>Pengayaan</th>
-                  </tr>
-              </thead>
-              <tbody>
-                  ${rowsHtml}
-              </tbody>
-          </table>
-          
-          <table class="keterangan-table">
-              <tr>
-                  <th rowspan="4">KETERANGAN</th>
-                  <td>(0 – 49) %</td>
-                  <td>: Remidial Seluruh Bagian</td>
-                  <td>Belum Mencapai Ketuntasan</td>
-              </tr>
-              <tr>
-                  <td>(50 – 69) %</td>
-                  <td>: Remidial Sebagian</td>
-                  <td>Belum Mencapai Ketuntasan</td>
-              </tr>
-              <tr>
-                  <td>(70 – 89) %</td>
-                  <td>: Tidak Remidial</td>
-                  <td>Mencapai Ketuntasan</td>
-              </tr>
-              <tr>
-                  <td>(90 – 100) %</td>
-                  <td>: Pengayaan</td>
-                  <td>Melampaui Ketuntasan</td>
-              </tr>
-          </table>
+          ${kktpTableAndNoteHtml}
           
           ${(formData.kepalaSekolah || formData.guruMapel) ? `<div style="margin-top: 40px; display: flex; justify-content: space-between; text-align: center; font-size: 12px; page-break-inside: avoid;">
               <div style="width: 45%;">
@@ -391,7 +519,7 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
         </div>
         <div>
           <h3 className="text-2xl font-bold text-black">Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)</h3>
-          <p className="text-gray-600">Generator KKTP Kurikulum Merdeka Otomatis</p>
+          <p className="text-gray-600">Generator KKTP 3 Pendekatan Resmi (PPA Revisi 2025 Kemendikdasmen)</p>
         </div>
       </div>
 
@@ -441,9 +569,21 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
                 <AIAssistedInput type="text" value={formData.tahunPelajaran} onChange={e => setFormData({...formData, tahunPelajaran: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all" />
               </div>
               <div className="col-span-2">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Pendekatan KKTP (PPA Revisi 2025)</label>
+                <select
+                  value={formData.pendekatanKKTP || 'interval'}
+                  onChange={e => setFormData({ ...formData, pendekatanKKTP: e.target.value as 'interval' | 'deskripsi' | 'rubrik' })}
+                  className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all"
+                >
+                  <option value="interval">1. Interval Nilai (0–49%, 50–69%, 70–89%, 90–100%)</option>
+                  <option value="deskripsi">2. Deskripsi Kriteria (Memadai / Tidak Memadai)</option>
+                  <option value="rubrik">3. Rubrik 4 Tahap (Baru Berkembang, Layak, Cakap, Mahir)</option>
+                </select>
+              </div>
+              <div className="col-span-2">
                 <label className="block text-xs font-medium text-gray-600 mb-1">Mata Pelajaran</label>
                 <select value={formData.mapel} onChange={e => setFormData({...formData, mapel: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all">
-                  {subjectsByLevel[formData.eduLevel]?.map(sub => (
+                  {getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase).map(sub => (
                     <option key={sub.id} value={sub.id}>{sub.label}</option>
                   ))}
                 </select>
@@ -515,7 +655,7 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
                   <AIAssistedInput type="text" placeholder="Nomor Induk Guru" value={formData.nipGuruMapel} onChange={e => setFormData({...formData, nipGuruMapel: e.target.value})} className="w-2/3 bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all" />
                 </div>
                 <div className="col-span-2">
-                  <AIAssistedInput type="text" placeholder="Tempat & Tanggal Penetapan (cth: Surabaya, 10 Juli 2024)" value={formData.tempatTanggal} onChange={e => setFormData({...formData, tempatTanggal: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all" />
+                  <AIAssistedInput type="text" placeholder="Tempat & Tanggal Penetapan (cth: Surabaya, 15 Juli 2026)" value={formData.tempatTanggal} onChange={e => setFormData({...formData, tempatTanggal: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all" />
                 </div>
                 <div className="col-span-2">
                   <LogoUploader useLogo={useLogo} setUseLogo={setUseLogo} logoUrl={logoUrl} setLogoUrl={setLogoUrl} />
@@ -611,6 +751,19 @@ Minimal buatkan 3-5 TP yang relevan dengan topik tersebut.`;
                       <AIAssistedTextarea value={tp.deskripsi} 
                         onChange={e => handleTPChange(index, 'deskripsi', e.target.value)} 
                         className="w-full bg-white border border-gray-300 rounded-lg p-2 text-black text-sm focus:border-amber-500 transition-all min-h-[80px]" />
+                      {formData.pendekatanKKTP === 'deskripsi' && tp.kriteriaMemadai && (
+                        <div className="mt-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
+                          <span className="font-bold">Kriteria Memadai:</span> {tp.kriteriaMemadai}
+                        </div>
+                      )}
+                      {formData.pendekatanKKTP === 'rubrik' && (tp.baruBerkembang || tp.layak || tp.cakap || tp.mahir) && (
+                        <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                          <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg"><span className="font-bold text-rose-800 block">Baru Berkembang</span>{tp.baruBerkembang || '-'}</div>
+                          <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg"><span className="font-bold text-amber-800 block">Layak</span>{tp.layak || '-'}</div>
+                          <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg"><span className="font-bold text-emerald-800 block">Cakap</span>{tp.cakap || '-'}</div>
+                          <div className="p-2 bg-cyan-50 border border-cyan-200 rounded-lg"><span className="font-bold text-cyan-800 block">Mahir</span>{tp.mahir || '-'}</div>
+                        </div>
+                      )}
                     </div>
                     <button 
                       onClick={() => handleRemoveTP(index)}

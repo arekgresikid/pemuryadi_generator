@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { parseMarkdown } from '../utils/markdown';
 import { BookOpen, Sparkles, Printer, Loader2, Save, Trash2, List, FileText, ClipboardList, Target, BarChart, MessageCircle, Calculator, Layout, AlertCircle, Download, Upload, ChevronDown, ChevronUp } from 'lucide-react';
-import { mapelNames, cpData, atpData, educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject } from '../constants';
+import { mapelNames, cpData, atpData, educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 import PrintSupportModal from './PrintSupportModal';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
@@ -42,7 +42,7 @@ export default function DailyJournal() {
         ...prev,
         namaGuru: profile.displayName || prev.namaGuru,
         nip: profile.nip || prev.nip,
-        jenjang: profile.jenjang?.toLowerCase() || prev.jenjang,
+        jenjang: profile.jenjang ? normalizeJenjang(profile.jenjang) : prev.jenjang,
         namaSekolah: profile.namaSekolah || prev.namaSekolah,
         kepalaSekolah: profile.kepalaSekolah || prev.kepalaSekolah,
         jenisNipKepalaSekolah: profile.jenisNipKepalaSekolah || prev.jenisNipKepalaSekolah,
@@ -54,11 +54,11 @@ export default function DailyJournal() {
   }, [profile]);
 
   useEffect(() => {
-    const defaultCp = cpData[formData.mapel]?.[formData.fase] || '';
+    const defaultCp = getCPText(formData.mapel, formData.fase, formData.jenjang);
     const defaultAtp = atpData[formData.mapel]?.[formData.fase] || '';
     const topics = topicsBySubject[formData.mapel] || topicsBySubject['default'];
     setFormData(prev => ({ ...prev, cp: defaultCp, atp: defaultAtp, topik: topics[0] || '', isCustomTopik: false }));
-  }, [formData.mapel, formData.fase]);
+  }, [formData.mapel, formData.fase, formData.jenjang]);
 
   useEffect(() => {
     const phases = phaseClassMap[formData.jenjang]?.phases || [];
@@ -67,7 +67,7 @@ export default function DailyJournal() {
       const classes = phaseClassMap[formData.jenjang]?.classes[firstPhase] || [];
       const firstClass = classes[0]?.id || '';
       
-      const subjects = subjectsByLevel[formData.jenjang] || [];
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, firstPhase);
       const firstSubject = subjects[0]?.id || '';
       
       const topics = topicsBySubject[firstSubject] || topicsBySubject['default'];
@@ -76,8 +76,16 @@ export default function DailyJournal() {
       setFormData(prev => ({ ...prev, fase: firstPhase, kelas: firstClass, mapel: firstSubject, topik: firstTopic, isCustomTopik: false }));
     } else {
       const classes = phaseClassMap[formData.jenjang]?.classes[formData.fase] || [];
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase);
+      const updates: any = {};
       if (!classes.find(c => c.id === formData.kelas)) {
-        setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
+        updates.kelas = classes[0]?.id || '';
+      }
+      if (!subjects.find(s => s.id === formData.mapel)) {
+        updates.mapel = subjects[0]?.id || '';
+      }
+      if (Object.keys(updates).length > 0) {
+        setFormData(prev => ({ ...prev, ...updates }));
       }
     }
   }, [formData.jenjang, formData.fase]);
@@ -90,12 +98,13 @@ export default function DailyJournal() {
       const ai = new GoogleGenAI({});
       const modelToUse = selectedModel || 'openai';
       const mapelLabel = subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || mapelNames[formData.mapel] || formData.mapel;
+      const cpCitation = getCPCitation(formData.mapel);
       
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
-Buatkan Catatan Pembelajaran dan Refleksi Guru untuk Jurnal Harian Pembelajaran dengan detail berikut:
+Buatkan Catatan Pembelajaran dan Refleksi Guru untuk Jurnal Harian Pembelajaran sesuai Permendikdasmen No. 1 Tahun 2026 (Standar Proses Pembelajaran Mendalam) dengan detail berikut:
 Detail Pembelajaran:
-- Mata Pelajaran: ${mapelLabel}
+- Mata Pelajaran: ${mapelLabel} (${cpCitation})
 - Topik/Materi: ${formData.topik}
 - Jenjang: ${formData.jenjang.toUpperCase()}
 - Kelas: ${formData.kelas}
@@ -104,13 +113,14 @@ Detail Pembelajaran:
 - Alur Tujuan Pembelajaran (ATP): ${formData.atp}
 
 Tolong buatkan:
-1. Catatan Pembelajaran: Deskripsi pelaksanaan pembelajaran secara konkret, terstruktur, mencakup pembukaan, kegiatan inti (misal: diskusi kelompok, praktik, atau eksplorasi), dan penutup.
-2. Refleksi & Evaluasi Guru: Analisis keberhasilan pembelajaran, kendala yang dihadapi siswa, dan tindak lanjut (perbaikan/pengayaan) untuk pertemuan berikutnya.
+1. Catatan Pembelajaran: Deskripsi pelaksanaan pembelajaran secara konkret, terstruktur, mencakup pembukaan, pengalaman belajar Memahami–Mengaplikasikan–Merefleksikan (Berkesadaran, Bermakna, Menggembirakan), dan penutup.
+2. Refleksi & Evaluasi Guru: Analisis keberhasilan pembelajaran, kendala yang dihadapi murid, dan rencana tindak lanjut (pendampingan/penguatan/pengayaan) untuk pertemuan berikutnya.
 
 ATURAN KETAT PENULISAN (SANGAT PENTING):
-1. JANGAN memuat singkatan "P5" atau istilah "Proyek Penguatan Profil Pelajar Pancasila". Gantilah semua dengan istilah "Kokurikuler" atau "Kegiatan Kokurikuler" atau "Modul Kokurikuler".
-2. Tuliskan teks dalam bahasa Indonesia yang baku, formal, bebas typo, dan informatif.
-3. Kembalikan hasil dalam format JSON terstruktur dengan properti:
+1. WAJIB gunakan istilah resmi "Murid" (DILARANG memakai "siswa" atau "peserta didik").
+2. JANGAN memuat singkatan "P5" atau istilah "Proyek Penguatan Profil Pelajar Pancasila". Gantilah semua dengan istilah "Kokurikuler" atau "Kegiatan Kokurikuler" atau "Modul Kokurikuler".
+3. Tuliskan teks dalam bahasa Indonesia yang baku, formal, bebas typo, dan informatif.
+4. Kembalikan hasil dalam format JSON terstruktur dengan properti:
    - "catatan": Teks catatan pembelajaran (panjang sedang, 2-3 paragraf).
    - "refleksi": Teks refleksi guru (panjang sedang, 2-3 paragraf).
 PASTIKAN HANYA MENGEMBALIKAN JSON VALID.`;
@@ -475,7 +485,7 @@ PASTIKAN HANYA MENGEMBALIKAN JSON VALID.`;
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">Mata Pelajaran</label>
                     <select value={formData.mapel} onChange={e => setFormData({...formData, mapel: e.target.value})} className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all">
-                      {subjectsByLevel[formData.jenjang]?.map(s => (
+                      {getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).map(s => (
                         <option key={s.id} value={s.id}>{s.label}</option>
                       ))}
                     </select>

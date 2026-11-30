@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
 import { GoogleGenAI, Type } from '../lib/genai';
-import { educationLevels, phaseClassMap } from '../constants';
-import { Loader2, Star, List, Printer, Trash2, Info, Lightbulb, CheckCircle } from 'lucide-react';
+import { educationLevels, phaseClassMap, normalizeJenjang } from '../constants';
+import { Loader2, Star, List, Printer, Trash2, Info, Lightbulb, CheckCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
 import PrintSupportModal from './PrintSupportModal';
@@ -23,7 +23,7 @@ export default function ModulP5() {
     'Bhinneka Tunggal Ika',
     'Bangunlah Jiwa dan Raganya',
     'Suara Demokrasi',
-    'Berekayasa dan Berteknologi untuk Membanguan NKRI',
+    'Berekayasa dan Berteknologi untuk Membangun NKRI',
     'Kewirausahaan'
   ];
 
@@ -54,7 +54,7 @@ export default function ModulP5() {
     if (profile) {
       setFormData(prev => ({
         ...prev,
-        jenjang: prev.jenjang || profile.jenjang?.toLowerCase() || 'sd',
+        jenjang: prev.jenjang || normalizeJenjang(profile.jenjang),
         tahunAjaran: profile.tahunPelajaran || prev.tahunAjaran || '2026/2027'
       }));
     } else if (!formData.jenjang) {
@@ -91,9 +91,9 @@ export default function ModulP5() {
       const ai = new GoogleGenAI({});
       const jenjangLabel = educationLevels.find(l => l.id === formData.jenjang)?.label || formData.jenjang;
 
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kurikulum Merdeka Kemendikbudristek untuk Projek Penguatan Profil Pelajar Pancasila (P5).
+      const prompt = `Catatan: Dokumen ini adalah Arsip/Format Transisi Modul Projek Penguatan Profil Pelajar Pancasila (P5) untuk sekolah yang masih membutuhkan dokumen pembanding atau arsip historis (sesuai Permendikdasmen No. 13 Tahun 2025, kegiatan P5 kini disempurnakan menjadi Kegiatan Kokurikuler berbasis 8 Dimensi Profil Lulusan). WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik") di seluruh dokumen.
 
-Buatkan Rancangan Modul P5 untuk:
+Buatkan Rancangan Modul P5 (Arsip/Transisi) untuk:
 Jenjang: ${jenjangLabel}
 Fase/Kelas: ${formData.fase} / ${formData.kelas}
 Tema P5: ${formData.tema}
@@ -390,14 +390,32 @@ Format output harus JSON murni:
             <Star size={24} />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-gray-900 tracking-wide">Modul P5 (Kokurikuler)</h1>
-            <p className="text-sm text-amber-600">Generate Modul Projek Penguatan Profil Pelajar Pancasila</p>
+            <h1 className="text-xl font-bold text-gray-900 tracking-wide">Arsip Modul P5 (Legacy / Transisi)</h1>
+            <p className="text-sm text-amber-600">Format arsip P5 — Untuk dokumen resmi terbaru 2025–2026, gunakan Modul Kokurikuler</p>
           </div>
         </div>
       </div>
 
       <div className="flex-1 overflow-auto p-4 md:p-6">
         <div className="max-w-7xl mx-auto flex flex-col gap-6">
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <Info className="text-amber-600 shrink-0 mt-0.5" size={20} />
+              <div className="text-sm text-amber-900">
+                <p className="font-bold mb-1">Pembaruan Regulasi: Permendikdasmen No. 13 Tahun 2025</p>
+                <p className="leading-relaxed">
+                  Mulai tahun ajaran 2025/2026, <strong>P5 telah disempurnakan menjadi Kegiatan Kokurikuler</strong> yang menargetkan <strong>8 Dimensi Profil Lulusan</strong> (bukan "P7") melalui 3 jalur resmi (Lintas Disiplin Ilmu, Gerakan 7 KAIH, atau Cara Lainnya) serta melibatkan <strong>Catur Pusat Pendidikan</strong>. Halaman ini dipertahankan sebagai arsip transisi; silakan gunakan <strong>Modul Kokurikuler</strong> untuk perangkat resmi terbaru.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('navigateTab', { detail: 'modul-kokurikuler' }))}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold rounded-xl shadow-sm transition-colors"
+            >
+              Buka Modul Kokurikuler <ArrowRight size={16} />
+            </button>
+          </div>
           
           <div className="w-full flex flex-col gap-4">
             <h2 className="font-bold text-gray-900 flex items-center gap-2 px-1 mb-2">

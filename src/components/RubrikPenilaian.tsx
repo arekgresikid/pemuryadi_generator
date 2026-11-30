@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
 import { GoogleGenAI, Type } from '../lib/genai';
-import { educationLevels, phaseClassMap, subjectsByLevel } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 import { Loader2, FileCheck, List, Printer, Trash2, Info, Lightbulb, CheckCircle } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
@@ -21,13 +21,16 @@ export default function RubrikPenilaian() {
   const jenisAsesmenList = [
     'Formatif (Observasi/Tanya Jawab)',
     'Sumatif (Tes Tertulis/Lisan)',
+    'Asesmen Pembelajaran Mendalam (Memahami, Mengaplikasikan, Merefleksikan)',
     'Praktik / Kinerja',
-    'Proyek',
+    'Proyek / Kokurikuler',
     'Portofolio',
-    'Sikap / Observasi Karakter'
+    'Sikap / Observasi 8 Dimensi Profil Lulusan'
   ];
 
   const skalaList = [
+    'Baru Berkembang, Layak, Cakap, Mahir (PPA Revisi 2025)',
+    'Taksonomi SOLO (Uni-struktural, Multi-struktural, Relasional, Abstrak Diperluas)',
     '1 - 4 (Mulai, Sedang, Sesuai Harapan, Sangat)',
     'Kurang, Cukup, Baik, Sangat Baik',
     'Belum Berkembang, Mulai Berkembang, Berkembang, Membudaya'
@@ -59,7 +62,7 @@ export default function RubrikPenilaian() {
     if (profile) {
       setFormData(prev => ({
         ...prev,
-        jenjang: prev.jenjang || profile.jenjang?.toLowerCase() || 'sd',
+        jenjang: prev.jenjang || normalizeJenjang(profile.jenjang),
         tahunAjaran: profile.tahunPelajaran || prev.tahunAjaran || '2026/2027'
       }));
     } else if (!formData.jenjang) {
@@ -74,21 +77,39 @@ export default function RubrikPenilaian() {
       const firstPhase = phases[0]?.id || '';
       const classes = phaseClassMap[formData.jenjang]?.classes[firstPhase] || [];
       const firstClass = classes[0]?.id || '';
-      const subjects = subjectsByLevel[formData.jenjang] || [];
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, firstPhase);
       const firstSubject = subjects[0]?.id || '';
       
       setFormData(prev => ({ ...prev, fase: firstPhase, kelas: firstClass, mapel: firstSubject }));
     } else {
       const classes = phaseClassMap[formData.jenjang]?.classes[formData.fase] || [];
-      if (!classes.find(c => c.id === formData.kelas)) {
-        setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
-      }
-      const subjects = subjectsByLevel[formData.jenjang] || [];
-      if (!subjects.find(s => s.id === formData.mapel)) {
-        setFormData(prev => ({ ...prev, mapel: subjects[0]?.id || '' }));
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase);
+      const nextKelas = classes.find(c => c.id === formData.kelas) ? formData.kelas : (classes[0]?.id || '');
+      const nextMapel = subjects.find(s => s.id === formData.mapel) ? formData.mapel : (subjects[0]?.id || '');
+      if (nextKelas !== formData.kelas || nextMapel !== formData.mapel) {
+        setFormData(prev => ({ ...prev, kelas: nextKelas, mapel: nextMapel }));
       }
     }
   }, [formData.jenjang, formData.fase]);
+
+  const getScaleHeaders = (skalaText: string) => {
+    if (skalaText.includes('Baru Berkembang')) {
+      return ['Baru Berkembang (1)', 'Layak (2)', 'Cakap (3)', 'Mahir (4)'];
+    }
+    if (skalaText.includes('Taksonomi SOLO')) {
+      return ['Uni-struktural', 'Multi-struktural', 'Relasional', 'Abstrak Diperluas'];
+    }
+    if (skalaText.includes('1 - 4')) {
+      return ['Mulai (1)', 'Sedang (2)', 'Sesuai Harapan (3)', 'Sangat (4)'];
+    }
+    if (skalaText.includes('Kurang, Cukup')) {
+      return ['Kurang', 'Cukup', 'Baik', 'Sangat Baik'];
+    }
+    if (skalaText.includes('Belum Berkembang')) {
+      return ['Belum Berkembang', 'Mulai Berkembang', 'Berkembang', 'Membudaya'];
+    }
+    return ['Skor 1', 'Skor 2', 'Skor 3', 'Skor 4'];
+  };
 
   const generateContent = async () => {
     if (!formData.tujuanPembelajaran) {
@@ -102,21 +123,27 @@ export default function RubrikPenilaian() {
     try {
       const ai = new GoogleGenAI({});
       const jenjangLabel = educationLevels.find(l => l.id === formData.jenjang)?.label || formData.jenjang;
-      const mapelLabel = subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
+      const mapelLabel = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).find(s => s.id === formData.mapel)?.label || subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
+      const cpTeks = getCPText(formData.mapel, formData.fase, formData.jenjang);
+      const cpSitasi = getCPCitation(formData.mapel);
 
-      const prompt = `Buatkan Rubrik Penilaian & Asesmen Kurikulum Merdeka dengan spesifikasi:
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
+
+Buatkan Rubrik Penilaian & Asesmen Autentik sesuai **Panduan Pembelajaran dan Asesmen (PPA) Revisi 2025 Kemendikdasmen** dan prinsip **Pembelajaran Mendalam** dengan spesifikasi:
 Mata Pelajaran: ${mapelLabel}
 Jenjang: ${jenjangLabel}
 Fase/Kelas: ${formData.fase} / ${formData.kelas}
 Jenis Asesmen: ${formData.jenisAsesmen}
 Skala Penilaian: ${formData.skala}
 Tujuan Pembelajaran / Materi: ${formData.tujuanPembelajaran}
+${cpTeks ? `Capaian Pembelajaran Resmi (${cpSitasi}): ${cpTeks}` : ''}
 
 Tugas Anda:
-1. Buatkan penjelasan singkat tentang instrumen penilaian ini.
+1. Buatkan penjelasan singkat tentang instrumen penilaian ini serta kaitannya dengan pengalaman belajar mendalam (Memahami, Mengaplikasikan, Merefleksikan).
 2. Buatkan minimal 3 s.d 5 kriteria utama (aspek yang dinilai) yang sangat relevan dengan tujuan pembelajaran tersebut.
-3. Buatkan rubrik penilaian yang sangat detail untuk setiap kriteria berdasarkan skala: ${formData.skala}. Deskripsikan tingkah laku atau kompetensi konkret di setiap skala.
-4. Buatkan format Lembar Observasi (kosong) dengan 3 contoh baris kosong agar guru tinggal mengisi nama siswa dan centang.
+3. Buatkan rubrik penilaian yang sangat detail untuk setiap kriteria berdasarkan skala: ${formData.skala}. Deskripsikan perilaku atau kompetensi konkret murid di setiap tingkat skala.
+4. Buatkan format Lembar Observasi (kosong) dengan 3 contoh baris kosong agar guru tinggal mengisi nama murid dan centang.
+5. WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik") di seluruh isi rubrik dan lembar observasi.
 
 Format output JSON murni:
 {
@@ -132,7 +159,7 @@ Format output JSON murni:
     }
   ],
   "lembarObservasi": {
-    "headerKolom": ["Nama Siswa", "Aspek 1", "Aspek 2", "Aspek 3", "Catatan/Tindak Lanjut"],
+    "headerKolom": ["Nama Murid", "Aspek 1", "Aspek 2", "Aspek 3", "Catatan/Tindak Lanjut"],
     "barisContoh": [
       {"nama": "", "nilai": ["", "", ""], "catatan": ""},
       {"nama": "", "nilai": ["", "", ""], "catatan": ""}
@@ -217,17 +244,7 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
     if (!result) return;
     const { meta, judulInstrumen, deskripsiInstrumen, kriteriaUtama, lembarObservasi } = result;
 
-    const scaleLabels = meta.skala.split(',').map((s: string) => s.trim().replace(/[\(\)]/g, ''));
-    let headerSkor = ['Skor 1', 'Skor 2', 'Skor 3', 'Skor 4'];
-    
-    // Attempt to extract better labels from the selected scale string
-    if (meta.skala.includes('1 - 4')) {
-      headerSkor = ['Mulai (1)', 'Sedang (2)', 'Sesuai Harapan (3)', 'Sangat (4)'];
-    } else if (meta.skala.includes('Kurang, Cukup')) {
-      headerSkor = ['Kurang', 'Cukup', 'Baik', 'Sangat Baik'];
-    } else if (meta.skala.includes('Belum Berkembang')) {
-      headerSkor = ['Belum Berkembang', 'Mulai Berkembang', 'Berkembang', 'Membudaya'];
-    }
+    const headerSkor = getScaleHeaders(meta.skala || '');
 
     const content = `
       <h2>${judulInstrumen}</h2>
@@ -235,8 +252,9 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
         <table style="width: 100%; border: none;">
           <tr><td style="width: 150px; border: none; padding: 2px;">Mata Pelajaran</td><td style="border: none; padding: 2px;">: ${meta.mapelLabel}</td></tr>
           <tr><td style="border: none; padding: 2px;">Tahun Pelajaran</td><td style="border: none; padding: 2px;">: ${meta.tahunAjaran || '-'}</td></tr>
-          <tr><td style="border: none; padding: 2px;">Kelas/Semester</td><td style="border: none; padding: 2px;">: ${meta.kelas} / ${meta.fase}</td></tr>
+          <tr><td style="border: none; padding: 2px;">Kelas / Fase</td><td style="border: none; padding: 2px;">: Kelas ${meta.kelas} / Fase ${meta.fase}</td></tr>
           <tr><td style="border: none; padding: 2px;">Jenis Asesmen</td><td style="border: none; padding: 2px;">: ${meta.jenisAsesmen}</td></tr>
+          <tr><td style="border: none; padding: 2px;">Skala Penilaian</td><td style="border: none; padding: 2px;">: ${meta.skala}</td></tr>
           <tr><td style="border: none; padding: 2px; vertical-align: top;">Tujuan</td><td style="border: none; padding: 2px;">: ${meta.tujuanPembelajaran}</td></tr>
         </table>
       </div>
@@ -362,8 +380,8 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
             <FileCheck size={24} />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-gray-900 tracking-wide">Rubrik & Asesmen</h1>
-            <p className="text-sm text-indigo-600">Generator Instrumen Penilaian Kurikulum Merdeka</p>
+            <h1 className="text-xl font-bold text-gray-900 tracking-wide">Rubrik & Asesmen Pembelajaran Mendalam</h1>
+            <p className="text-sm text-indigo-600">Generator Instrumen Penilaian PPA Revisi 2025 & Taksonomi SOLO</p>
           </div>
         </div>
       </div>
@@ -424,7 +442,7 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
                     onChange={(e) => setFormData({...formData, mapel: e.target.value})}
                     className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
                   >
-                    {formData.jenjang && subjectsByLevel[formData.jenjang]?.map(s => (
+                    {formData.jenjang && getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).map(s => (
                       <option key={s.id} value={s.id}>{s.label}</option>
                     ))}
                   </select>
@@ -477,8 +495,8 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
                     value={formData.tujuanPembelajaran}
                     onValueChange={(val) => setFormData({...formData, tujuanPembelajaran: val})}
                     className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
-                    placeholder="Contoh: Siswa dapat mendeskripsikan ciri-ciri makhluk hidup melalui observasi lapangan..."
-                    contextPrompt={`Bantu saya menyusun Tujuan Pembelajaran (TP) untuk Asesmen ${formData.jenisAsesmen} Mapel ${subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || ''} Kelas ${formData.kelas}.`}
+                    placeholder="Contoh: Murid dapat mendeskripsikan ciri-ciri makhluk hidup melalui observasi lapangan..."
+                    contextPrompt={`Bantu saya menyusun Tujuan Pembelajaran (TP) yang menggunakan istilah "Murid" untuk Asesmen ${formData.jenisAsesmen} Mapel ${getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).find(s => s.id === formData.mapel)?.label || ''} Kelas ${formData.kelas}.`}
                     rows={4}
                   />
                 </div>
@@ -556,14 +574,17 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
 
                   <h4>A. Rubrik Kriteria Penilaian</h4>
                   <div className="overflow-x-auto mb-6">
+                    {(() => {
+                      const previewHeaders = getScaleHeaders(result.meta?.skala || '');
+                      return (
                     <table className="w-full text-sm text-left">
                       <thead className="bg-indigo-50">
                         <tr>
                           <th className="p-3 border w-1/5">Aspek Penilaian</th>
-                          <th className="p-3 border">Skor 1</th>
-                          <th className="p-3 border">Skor 2</th>
-                          <th className="p-3 border">Skor 3</th>
-                          {result.kriteriaUtama[0]?.skor4 && <th className="p-3 border">Skor 4</th>}
+                          <th className="p-3 border">{previewHeaders[0]}</th>
+                          <th className="p-3 border">{previewHeaders[1]}</th>
+                          <th className="p-3 border">{previewHeaders[2]}</th>
+                          {result.kriteriaUtama[0]?.skor4 && <th className="p-3 border">{previewHeaders[3]}</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -578,6 +599,8 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
                         ))}
                       </tbody>
                     </table>
+                      );
+                    })()}
                   </div>
 
                   <h4>B. Format Lembar Observasi</h4>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT } from '../constants';
 import { GoogleGenAI, Type } from '../lib/genai';
 import PrintSupportModal from './PrintSupportModal';
 import AIVisualGenerator from './AIVisualGenerator';
@@ -142,7 +142,7 @@ const TAKSONOMI_SOLO = [
         ...prev,
         namaGuru: profile.displayName || prev.namaGuru,
         nip: profile.nip || prev.nip,
-        eduLevel: profile.jenjang?.toLowerCase() || prev.eduLevel,
+        eduLevel: profile.jenjang ? normalizeJenjang(profile.jenjang) : prev.eduLevel,
         sekolah: profile.namaSekolah || prev.sekolah,
         kepalaSekolah: profile.kepalaSekolah || prev.kepalaSekolah,
         jenisNipKepalaSekolah: profile.jenisNipKepalaSekolah || prev.jenisNipKepalaSekolah,
@@ -175,7 +175,7 @@ const TAKSONOMI_SOLO = [
     const classes = phaseClassMap[formData.eduLevel]?.classes[firstPhase] || [];
     const firstClass = classes[0]?.id || '';
 
-    const subjects = subjectsByLevel[formData.eduLevel] || [];
+    const subjects = getSubjectsForLevelAndPhase(formData.eduLevel, firstPhase);
     const firstSubject = subjects[0]?.id || '';
     
     const topics = topicsBySubject[firstSubject] || topicsBySubject['default'];
@@ -186,7 +186,12 @@ const TAKSONOMI_SOLO = [
 
   useEffect(() => {
     const classes = phaseClassMap[formData.eduLevel]?.classes[formData.fase] || [];
-    setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
+    const subjects = getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase);
+    setFormData(prev => ({
+      ...prev,
+      kelas: classes.find(c => c.id === prev.kelas) ? prev.kelas : (classes[0]?.id || ''),
+      mapel: subjects.find(s => s.id === prev.mapel) ? prev.mapel : (subjects[0]?.id || '')
+    }));
   }, [formData.fase, formData.eduLevel]);
 
   useEffect(() => {
@@ -222,10 +227,13 @@ const TAKSONOMI_SOLO = [
         });
 
       const formatInstruction = formatPerangkat === 'kemenag' 
-        ? "Kemenag RPM (Rencana Pelaksanaan Pembelajaran/Modul Ajar) Berbasis Cinta"
-        : "Rencana Pembelajaran Mendalam (Deep Learning Plan) Kurikulum Merdeka";
+        ? "Kemenag RPM (Rencana Pembelajaran Mendalam / Modul Ajar) Kurikulum Berbasis Cinta (Panca Cinta — KMA 1503/2025 & KMA 512/2026)"
+        : "Rencana Pembelajaran Mendalam (Deep Learning Plan) Kurikulum Merdeka (Kemendikdasmen 2025–2026)";
+
+      const officialCp = getCPText(formData.mapel, formData.fase, formData.eduLevel);
+      const cpCitation = getCPCitation(formData.mapel);
       
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
 Buatkan ${formatInstruction} untuk:
 Mata Pelajaran: ${subjectLabel}
@@ -238,7 +246,8 @@ ${formData.jenisNipGuru} Guru: ${formData.nip}
 Sekolah: ${formData.sekolah} (${formData.jenisSekolah})
 Kepala Sekolah: ${formData.kepalaSekolah}
 ${formData.jenisNipKepalaSekolah} Kepala Sekolah: ${formData.nipKepalaSekolah}
-Dimensi Profil Lulusan: ${selectedProfil.join(', ') || 'Tidak ditentukan'}
+Dimensi Profil Lulusan (Permendikdasmen No. 10/2025): ${selectedProfil.join(', ') || 'Pilih yang relevan dari 8 Dimensi Profil Lulusan'}
+${officialCp ? `ACUAN CAPAIAN PEMBELAJARAN RESMI (${cpCitation}):\n${officialCp}\nGunakan rumusan CP resmi di atas sebagai acuan utama (jangan mengarang CP berbeda).` : ''}
 Praktik Pedagogis: ${formData.praktikPedagogis}
 Prinsip Awal: ${formData.prinsipAwal.join(', ')}
 Prinsip Memahami: ${formData.prinsipMemahami.join(', ')}
@@ -250,9 +259,9 @@ Jenis Asesmen Formatif: ${formData.jenisAsesmenFormatif}
 Jenis Asesmen Sumatif: ${formData.jenisAsesmenSumatif}
 Jenis Rubrik Penilaian: ${formData.jenisRubrik}
 Indikator & Keterangan Rubrik yang Diinginkan: ${formData.indikatorRubrik || 'Tentukan sendiri berdasarkan topik'}
-${formData.hasInklusi ? `Terdapat Anak Inklusi: Ya, berjumlah ${formData.jumlahInklusi} siswa. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk anak inklusi.` : ''}
+${formData.hasInklusi ? `Terdapat Murid Inklusi: Ya, berjumlah ${formData.jumlahInklusi} murid. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk murid inklusi.` : ''}
 ${formData.integrasiAdiwiyata ? `Integrasi Adiwiyata: Ya. Pastikan rencana pembelajaran mengintegrasikan Pendidikan Lingkungan Hidup.` : ''}
-${formData.sekolahRamahAnak ? `Sekolah Ramah Anak: Ya. Pastikan pendekatan inklusif dan aman untuk semua siswa diterapkan dalam rencana pembelajaran.` : ''}
+${formData.sekolahRamahAnak ? `Budaya Sekolah Aman & Nyaman / Sekolah Ramah Anak (Permendikdasmen No. 6/2026): Ya. Pastikan pendekatan inklusif, aman, dan nyaman untuk semua murid diterapkan dalam rencana pembelajaran.` : ''}
 
 ${formData.remixText ? `INSTRUKSI REMIX:
 Gunakan teks referensi berikut sebagai dasar utama pembuatan Deep Learning Plan. Remix dan kembangkan konten ini agar sesuai dengan kurikulum merdeka dan target audiens di atas:
@@ -260,26 +269,24 @@ Gunakan teks referensi berikut sebagai dasar utama pembuatan Deep Learning Plan.
 ${formData.remixText}
 ---` : ''}
 
-${formatPerangkat === 'kemenag' ? `Konteks Kemenag & Berbasis Cinta (WAJIB DITAMBAHKAN DALAM RENCANA & KONTEN):
-1. Profil Pelajar Rahmatan Lil 'Alamin (PPRA): Tambahkan elemen moderasi beragama (seperti Berkeadaban/Ta'addub, Keteladanan/Qudwah, atau Toleransi/Tasamuh).
-2. Pendekatan Berbasis Cinta (Heartful Learning): Deskripsikan secara konkret bagaimana guru menunjukkan kasih sayang, empati, apresiasi, dan ikatan emosional yang kuat dengan siswa di setiap tahapan.
-3. Nilai Spiritual: Integrasikan nilai-nilai agama dan pesan moral dalam penyampaian materi.
+${formatPerangkat === 'kemenag' ? `${KEMENAG_PANCA_CINTA_PROMPT}
 ` : ''}
 Konteks Kurikulum Merdeka & Pedagogi (SANGAT PENTING):
 1. Taksonomi/Pendekatan Kognitif: ${formData.kerangkaTaksonomi === 'bloom' ? 'Taksonomi Bloom' : 'Taksonomi SOLO'} pada level: ${formData.levelTaksonomi}.
    - Seimbangkan LOTS (C1-C2) dan HOTS (C4-C6) sesuai target jika menggunakan Bloom.
    - Integrasikan Dimensi Pengetahuan: Faktual, Konseptual, Prosedural, dan Metakognitif.
    - PENTING: JANGAN tampilkan label "C1", "C2", dll. secara eksplisit pada hasil akhir, cukup terapkan dalam kata kerja operasional dan aktivitas.
-2. Tujuan Pembelajaran (ABCD): Rumuskan tujuan pembelajaran dengan kaidah Audience (Peserta Didik), Behaviour (Perilaku/KKO), Condition (Kondisi/Metode), dan Degree (Kriteria/Tingkat Keberhasilan).
+2. Tujuan Pembelajaran (ABCD): Rumuskan tujuan pembelajaran dengan kaidah Audience (Murid), Behaviour (Perilaku/KKO), Condition (Kondisi/Metode), dan Degree (Kriteria/Tingkat Keberhasilan).
 3. Pendekatan TPACK & STEAM:
    - TPACK (Technological Pedagogical Content Knowledge): Tunjukkan bagaimana guru menggunakan teknologi dan pedagogi yang tepat untuk menyampaikan konten materi.
-   - STEAM (Science, Technology, Engineering, Art, Mathematics): Integrasikan elemen STEAM dalam aktivitas siswa untuk melatih berpikir kritis, kreatif, dan pemecahan masalah.
+   - STEAM (Science, Technology, Engineering, Art, Mathematics): Integrasikan elemen STEAM dalam aktivitas murid untuk melatih penalaran kritis, kreativitas, dan pemecahan masalah.
+4. WAJIB gunakan istilah baku "Murid" (bukan "siswa" atau "peserta didik") di seluruh isi JSON.
 
 Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana pembelajaran mendalam (Identifikasi, Desain Pembelajaran, Pengalaman Belajar, Asesmen, dan Tindak Lanjut) terisi secara otomatis dan komprehensif. PENTING: Untuk cetak yang rapi, susun konten paragraf dengan baris baru (newline ganda \\n\\n) agar tidak menumpuk. Gunakan tabel Markdown (dengan header | Kolom |) pada konten yang sesuai (misalnya Rubrik Penilaian) agar tersusun rapi:
 {
-  "pesertaDidik": "Identifikasi kesiapan peserta didik sebelum belajar, seperti pengetahuan awal, minat, latar belakang, dan kebutuhan belajar",
+  "pesertaDidik": "Identifikasi kesiapan murid sebelum belajar, seperti pengetahuan awal, minat, latar belakang, dan kebutuhan belajar",
   "topikPelajaran": "Analisis topik pelajaran seperti jenis pengetahuan yang akan dicapai, relevansi dengan kehidupan nyata, tingkat kesulitan",
-  "capaianPembelajaran": "Capaian pembelajaran sesuai fase",
+  "capaianPembelajaran": "Capaian pembelajaran sesuai fase (${cpCitation})",
   "lintasDisiplin": "Penjelasan singkat tentang integrasi dengan disiplin ilmu lain",
   "tujuanPembelajaran": "Tujuan pembelajaran yang spesifik dan terukur",
   "lingkunganBelajar": "Deskripsi lingkungan belajar fisik dan psikologis",
@@ -357,6 +364,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
       setResult({
         ...formData,
         ...generatedData,
+        isKemenag: formatPerangkat === 'kemenag',
         subjectLabel,
         faseLabel,
         kelasLabel,
@@ -467,10 +475,10 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <hr style="border: none; border-top: 3px double #000; margin-top: 5px; margin-bottom: 20px;" />
               
               <h3 style="margin: 0; font-size: 12pt; font-weight: bold; text-transform: uppercase; line-height: 1.4;">
-                  ${result.isKemenag ? 'RENCANA PELAKSANAAN PEMBELAJARAN (RPP) BERBASIS CINTA' : 'RENCANA PELAKSANAAN PEMBELAJARAN (RPP) / MODUL AJAR MENDALAM'}
+                  ${result.isKemenag ? 'RENCANA PEMBELAJARAN MENDALAM (RPM) KURIKULUM BERBASIS CINTA' : 'RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR'}
               </h3>
               <div style="font-size: 10pt; margin-top: 5px; font-style: italic; text-align: center;">
-                  Kurikulum Merdeka (Sesuai Panduan Pembelajaran dan Asesmen)
+                  ${result.isKemenag ? 'Kurikulum Berbasis Cinta — Panca Cinta (KMA No. 1503/2025, KMA No. 512/2026 & Kepdirjen Pendis No. 6077/2025)' : 'Kurikulum Merdeka Kemendikdasmen (Permendikdasmen No. 10/2025, No. 13/2025 & No. 1/2026)'}
               </div>
 
               <table>
@@ -498,12 +506,12 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <div class="section-title">A. Identifikasi</div>
               <table>
                   <tr>
-                      <th>Peserta Didik</th>
-                      <td>${result.pesertaDidik.replace(/\\n/g, '<br>') || '-'}</td>
+                      <th>Kesiapan Murid</th>
+                      <td>${(result.pesertaDidik || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Topik Pelajaran</th>
-                      <td>${result.topikPelajaran.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.topikPelajaran || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Dimensi Profil Lulusan</th>
@@ -515,7 +523,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <table>
                   <tr>
                       <th>Capaian Pembelajaran</th>
-                      <td>${result.capaianPembelajaran.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.capaianPembelajaran || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Lintas Disiplin Ilmu</th>
@@ -523,23 +531,23 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
                   </tr>
                   <tr>
                       <th>Tujuan Pembelajaran</th>
-                      <td>${result.tujuanPembelajaran.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.tujuanPembelajaran || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Praktik Pedagogis</th>
-                      <td>${result.praktikPedagogis.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.praktikPedagogis || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Kemitraan Pembelajaran</th>
-                      <td>${result.kemitraanPembelajaran.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.kemitraanPembelajaran || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Lingkungan Pembelajaran</th>
-                      <td>${result.lingkunganBelajar.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.lingkunganBelajar || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Pemanfaatan Digital</th>
-                      <td>${result.pemanfaatanDigital.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.pemanfaatanDigital || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
               </table>
 
@@ -547,26 +555,26 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <table>
                   <tr>
                       <th>AWAL<br><small>(${result.prinsipAwal.join(', ')})</small></th>
-                      <td>${result.awal.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.awal || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th colspan="2" style="background-color: #f1f5f9;">INTI</th>
                   </tr>
                   <tr>
                       <th>Memahami<br><small>(${result.prinsipMemahami.join(', ')})</small></th>
-                      <td>${result.memahami.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.memahami || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Mengaplikasi<br><small>(${result.prinsipMengaplikasi.join(', ')})</small></th>
-                      <td>${result.mengaplikasi.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.mengaplikasi || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Merefleksi<br><small>(${result.prinsipMerefleksi.join(', ')})</small></th>
-                      <td>${result.merefleksi.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.merefleksi || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>PENUTUP<br><small>(${result.prinsipPenutup.join(', ')})</small></th>
-                      <td>${result.penutup.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.penutup || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
               </table>
 
@@ -574,15 +582,15 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <table>
                   <tr>
                       <th>Asesmen pada Awal Pembelajaran<br><small>(${result.jenisAsesmenAwal})</small></th>
-                      <td>${result.asesmenAwal.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.asesmenAwal || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Asesmen pada Proses Pembelajaran<br><small>(${result.jenisAsesmenFormatif})</small></th>
-                      <td>${result.asesmenFormatif.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.asesmenFormatif || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
                   <tr>
                       <th>Asesmen pada Akhir Pembelajaran<br><small>(${result.jenisAsesmenSumatif})</small></th>
-                      <td>${result.asesmenSumatif.replace(/\\n/g, '<br>') || '-'}</td>
+                      <td>${(result.asesmenSumatif || '-').replace(/\n/g, '<br>')}</td>
                   </tr>
               </table>
 
@@ -664,13 +672,13 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               onClick={() => setFormatPerangkat('standar')}
               className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'standar' ? 'bg-white text-emerald-700 shadow-md transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
             >
-              Standar Kemendikbudristek
+              Standar Kemendikdasmen
             </button>
             <button 
               onClick={() => setFormatPerangkat('kemenag')}
               className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'kemenag' ? 'bg-emerald-50 text-emerald-700 shadow-md border border-emerald-200 transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
             >
-              Kemenag RPM Berbasis Cinta
+              Kemenag RPM Berbasis Cinta (Panca Cinta)
             </button>
           </div>
 
@@ -780,7 +788,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <div className="col-span-2">
                 <label className="block text-xs font-medium text-gray-600 mb-1">Mata Pelajaran</label>
                 <select value={formData.mapel} onChange={e => setFormData({...formData, mapel: e.target.value})} className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-emerald-500 transition-all">
-                  {subjectsByLevel[formData.eduLevel]?.map(sub => (
+                  {getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase).map(sub => (
                     <option key={sub.id} value={sub.id}>{sub.label}</option>
                   ))}
                 </select>
@@ -902,8 +910,8 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <div className="p-6 pt-0 border-t border-gray-100">
                 <div className="space-y-4 mt-4">
                   <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Peserta Didik</label>
-                <AIAssistedTextarea rows={2} value={formData.pesertaDidik} onChange={e => setFormData({...formData, pesertaDidik: e.target.value})} className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-emerald-500 transition-all" placeholder="Contoh: Peserta didik kelas 1 dengan gaya belajar beragam..." />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Karakteristik Murid</label>
+                <AIAssistedTextarea rows={2} value={formData.pesertaDidik} onChange={e => setFormData({...formData, pesertaDidik: e.target.value})} className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-emerald-500 transition-all" placeholder="Contoh: Murid kelas 1 dengan gaya belajar beragam..." />
               </div>
               
               <div className="space-y-3">
@@ -914,17 +922,17 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
                     onChange={(e) => setFormData({...formData, hasInklusi: e.target.checked})}
                     className="w-4 h-4 rounded border-black text-emerald-500 focus:ring-emerald-500 focus:ring-offset-white bg-white"
                   />
-                  <span className="text-sm font-medium text-gray-700">Terdapat Anak Inklusi</span>
+                  <span className="text-sm font-medium text-gray-700">Terdapat Murid Berkebutuhan Khusus (Inklusi)</span>
                 </label>
                 
                 {formData.hasInklusi && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Jumlah Siswa Inklusi</label>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Jumlah Murid Inklusi</label>
                     <input 
                       type="number"
                       min="1"
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-emerald-500 transition-all"
-                      placeholder="Masukkan jumlah siswa inklusi..."
+                      placeholder="Masukkan jumlah murid inklusi..."
                       value={formData.jumlahInklusi}
                       onChange={(e) => setFormData({...formData, jumlahInklusi: e.target.value})}
                     />
@@ -1153,7 +1161,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Indikator dan Keterangan Rubrik (Opsional)</label>
-                <AIAssistedTextarea rows={2} placeholder="Contoh: Indikator 1: Keaktifan (Siswa aktif bertanya dan menjawab)..." value={formData.indikatorRubrik || ''} onChange={e => setFormData({...formData, indikatorRubrik: e.target.value})} className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-emerald-500 transition-all" />
+                <AIAssistedTextarea rows={2} placeholder="Contoh: Indikator 1: Keaktifan (Murid aktif bertanya dan menjawab)..." value={formData.indikatorRubrik || ''} onChange={e => setFormData({...formData, indikatorRubrik: e.target.value})} className="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-emerald-500 transition-all" />
                   </div>
                 </div>
               </div>
@@ -1242,7 +1250,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
               <div className="gen-card bg-red-50 rounded-xl p-5 shadow-sm">
                 <h4 className="font-semibold text-emerald-600 mb-3">A. Identifikasi</h4>
                 <div className="space-y-3 text-gray-700">
-                  <div><span className="text-gray-500 text-xs">Peserta Didik:</span><p className="mt-1 whitespace-pre-line">{result.pesertaDidik || '-'}</p></div>
+                  <div><span className="text-gray-500 text-xs">Karakteristik Murid:</span><p className="mt-1 whitespace-pre-line">{result.pesertaDidik || '-'}</p></div>
                   <div><span className="text-gray-500 text-xs">Topik Pelajaran:</span><p className="mt-1 whitespace-pre-line">{result.topikPelajaran || '-'}</p></div>
                   <div>
                     <span className="text-gray-500 text-xs">Dimensi Profil Lulusan:</span>

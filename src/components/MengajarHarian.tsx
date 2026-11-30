@@ -11,7 +11,7 @@ import { getWatermarkHtml, getSignatureHtml, createPrintWindow } from '../utils/
 import { repairMarkdown } from '../utils/markdown';
 import AIAssistedInput from './AIAssistedInput';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import { topicsBySubject } from '../constants';
+import { educationLevels, phaseClassMap, topicsBySubject, mapelNames, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT } from '../constants';
 
 const JENJANG_OPTIONS = ['SD/MI', 'SMP/MTs', 'SMA/MA', 'SMK/MAK'];
 const FASE_OPTIONS = ['Fase A', 'Fase B', 'Fase C', 'Fase D', 'Fase E', 'Fase F'];
@@ -122,22 +122,40 @@ export default function MengajarHarian() {
     if (profile) {
       setFormData(prev => ({
         ...prev,
-        jenjang: profile.jenjang || prev.jenjang,
+        jenjang: profile.jenjang ? normalizeJenjang(profile.jenjang) : normalizeJenjang(prev.jenjang),
         tahunPelajaran: profile.tahunPelajaran || prev.tahunPelajaran || '2026/2027'
       }));
     }
   }, [profile]);
 
+  const activeEduLevel = normalizeJenjang(formData.jenjang);
+  const rawFase = (formData.fase || '').replace(/^Fase\s+/i, '');
+  const availablePhases = phaseClassMap[activeEduLevel]?.phases || phaseClassMap.sd.phases;
+  const activeFase = availablePhases.find(p => p.id === rawFase)?.id || availablePhases[0]?.id || 'A';
+  const availableClasses = phaseClassMap[activeEduLevel]?.classes[activeFase] || [];
+  const availableSubjects = getSubjectsForLevelAndPhase(activeEduLevel, activeFase);
+
   useEffect(() => {
-    const validFase = KELAS_OPTIONS[formData.fase as keyof typeof KELAS_OPTIONS] ? formData.fase : 
-      (formData.jenjang === 'SD/MI' ? 'Fase A' : 
-       formData.jenjang === 'SMP/MTs' ? 'Fase D' : 'Fase E');
-    
-    if (formData.fase !== validFase || !KELAS_OPTIONS[formData.fase as keyof typeof KELAS_OPTIONS]?.includes(formData.kelas)) {
-      const validKelas = KELAS_OPTIONS[validFase as keyof typeof KELAS_OPTIONS][0];
-      setFormData(prev => ({...prev, fase: validFase, kelas: validKelas}));
+    const phases = phaseClassMap[activeEduLevel]?.phases || [];
+    const nextFase = phases.find(p => p.id === rawFase)?.id || phases[0]?.id || 'A';
+    const classes = phaseClassMap[activeEduLevel]?.classes[nextFase] || [];
+    const nextKelas = classes.find(c => c.id === formData.kelas || c.label === formData.kelas)?.id || classes[0]?.id || '';
+    const subs = getSubjectsForLevelAndPhase(activeEduLevel, nextFase);
+    const nextMapel =
+      formData.mataPelajaran === 'Lainnya'
+        ? 'Lainnya'
+        : subs.find(s => s.id === formData.mataPelajaran)?.id || subs[0]?.id || '';
+
+    if (formData.jenjang !== activeEduLevel || formData.fase !== nextFase || formData.kelas !== nextKelas || (formData.mataPelajaran && formData.mataPelajaran !== nextMapel)) {
+      setFormData(prev => ({
+        ...prev,
+        jenjang: activeEduLevel,
+        fase: nextFase,
+        kelas: nextKelas,
+        mataPelajaran: nextMapel || prev.mataPelajaran
+      }));
     }
-  }, [formData.jenjang]);
+  }, [activeEduLevel, activeFase]);
 
   const handleFeatureToggle = (feature: keyof typeof selectedFeatures) => {
     setSelectedFeatures(prev => ({ ...prev, [feature]: !prev[feature] }));
@@ -149,7 +167,10 @@ export default function MengajarHarian() {
       return;
     }
 
-    const mapel = formData.mataPelajaran === 'Lainnya' ? formData.customMapel : formData.mataPelajaran;
+    const mapelId = formData.mataPelajaran === 'Lainnya' ? 'custom' : formData.mataPelajaran;
+    const mapel = formData.mataPelajaran === 'Lainnya'
+      ? formData.customMapel
+      : (availableSubjects.find(s => s.id === formData.mataPelajaran)?.label || mapelNames[formData.mataPelajaran] || formData.mataPelajaran);
     if (formData.jenisGuru === 'Guru Mapel' && !mapel) {
       setError('Mohon pilih atau isi Mata Pelajaran.');
       return;
@@ -171,29 +192,33 @@ export default function MengajarHarian() {
       }
 
       const formatInstruction = formatPerangkat === 'kemenag' 
-        ? "Kemenag Perangkat Mengajar Harian Berbasis Cinta"
-        : "Perangkat Mengajar Harian Standar";
+        ? "Kemenag Perangkat Mengajar Harian Kurikulum Berbasis Cinta (Panca Cinta — KMA 1503/2025 & KMA 512/2026)"
+        : "Perangkat Mengajar Harian Standar Pembelajaran Mendalam (Permendikdasmen No. 1/2026)";
 
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const jenjangLabel = educationLevels.find(l => l.id === activeEduLevel)?.label || activeEduLevel.toUpperCase();
+      const faseLabel = availablePhases.find(p => p.id === activeFase)?.label || activeFase;
+      const kelasLabel = availableClasses.find(c => c.id === formData.kelas)?.label || formData.kelas;
+      const officialCp = mapelId !== 'custom' ? getCPText(mapelId, activeFase, activeEduLevel) : '';
+      const cpCitation = mapelId !== 'custom' ? getCPCitation(mapelId) : '';
+
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
 Buatkan ${formatInstruction} dengan detail berikut:
 Informasi Umum:
 - Jenis Guru: ${formData.jenisGuru}
 - Tahun Pelajaran: ${formData.tahunPelajaran}
 - Semester: ${formData.semester}
-- Jenjang: ${formData.jenjang}
-- Fase: ${formData.fase}
-- Kelas: ${formData.kelas}
+- Jenjang: ${jenjangLabel}
+- Fase: ${faseLabel}
+- Kelas: ${kelasLabel}
 ${formData.jenisGuru === 'Guru Mapel' ? `- Mata Pelajaran: ${mapel}` : ''}
 - Topik/Materi: ${formData.topikMateri}
+${officialCp ? `- Acuan CP Resmi (${cpCitation}): ${officialCp}` : ''}
 ${formData.praktikPedagogis ? `- Praktik Pedagogis: ${formData.praktikPedagogis}` : ''}
 - Taksonomi/Pendekatan Kognitif: ${formData.kerangkaTaksonomi === 'bloom' ? 'Taksonomi Bloom' : 'Taksonomi SOLO'} pada level: ${formData.levelTaksonomi}.
-${formData.hasInklusi ? `- Terdapat Anak Inklusi: Ya, berjumlah ${formData.jumlahInklusi} siswa. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk anak inklusi.` : ''}
+${formData.hasInklusi ? `- Terdapat Murid Inklusi: Ya, berjumlah ${formData.jumlahInklusi} murid. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk murid inklusi.` : ''}
 
-${formatPerangkat === 'kemenag' ? `Konteks Kemenag & Berbasis Cinta (WAJIB ADA):
-- Tambahkan nilai Profil Pelajar Rahmatan Lil 'Alamin (PPRA).
-- Integrasikan "Pendekatan Cinta/Heartful Learning" (sapaan kasih sayang, empati, doa, kelembutan, bonding emosional) dalam kegiatan dan instruksi.
-- Selipkan nilai-nilai spiritual, akhlak, dan moderasi beragama dalam konten.` : ''}
+${formatPerangkat === 'kemenag' ? `${KEMENAG_PANCA_CINTA_PROMPT}` : ''}
 
 ${formData.remixText ? `INSTRUKSI REMIX:
 Gunakan teks referensi berikut sebagai dasar utama pembuatan konten. Remix dan kembangkan konten ini agar sesuai dengan kurikulum merdeka dan target audiens di atas:
@@ -207,17 +232,18 @@ ${selectedFeatures.slide ? '- "slide": Array objek berisi "title" dan "content" 
 ${selectedFeatures.petaPikiran ? '- "petaPikiran": Array objek berisi "topic" (topik utama) dan "subtopics" (array of string) untuk mind map.' : ''}
 ${selectedFeatures.infographic ? '- "infographic": Array objek berisi "section" (judul bagian) dan "content" (penjelasan) untuk infografis.' : ''}
 ${selectedFeatures.asesmen ? '- "asesmen": Objek berisi "questions" (array soal dengan "number", "text", dan "options" jika pilihan ganda) dan "answers" (array jawaban dengan "number" dan "text").' : ''}
-${selectedFeatures.rubrikSikap ? '- "rubrikSikap": Objek berisi "headers" (array string untuk kolom tabel) dan "rows" (array objek dengan "aspect" dan "criteria" array string sesuai header).' : ''}
+${selectedFeatures.rubrikSikap ? '- "rubrikSikap": Objek berisi "headers" (array string untuk kolom tabel) dan "rows" (array objek dengan "aspect" dan "criteria" array string sesuai header) mengacu pada 8 Dimensi Profil Lulusan (Permendikdasmen No. 10/2025).' : ''}
 ${selectedFeatures.rubrikHarian ? '- "rubrikHarian": Objek berisi "headers" (array string untuk kolom tabel) dan "rows" (array objek dengan "aspect" dan "criteria" array string sesuai header).' : ''}
-- "outOfTopic": Array string berisi ide-ide Out Of Topic (ice breakers, intermezzo, atau selingan) yang benar-benar efektif dan relevan untuk menyegarkan suasana kelas.
+- "outOfTopic": Array string berisi ide-ide Out Of Topic (ice breakers, intermezzo, atau selingan menggembirakan) yang efektif menyegarkan suasana kelas.
 
 ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
-1. JANGAN memuat singkatan "P5" atau istilah "Proyek Penguatan Profil Pelajar Pancasila". Gantilah semua dengan istilah "Kokurikuler" atau "Kegiatan Kokurikuler" atau "Modul Kokurikuler".
-2. Tuliskan teks dalam bahasa Indonesia yang baku, formal, dan BEBAS dari kesalahan tik (typo). Misalnya, gunakan "Setelah" (bukan "Seteleh"), "Pilihan" (bukan "Piliham"), dll.
-3. Hindari adanya spasi ganda yang aneh, tab kosong, atau pemisahan kata yang tidak semestinya di dalam teks atau daftar list.
-4. Untuk penulisan rumus/ekspresi matematika, gunakan teks biasa yang jelas dan mudah dibaca.
-5. PENTING: Untuk cetak yang rapi, susun konten paragraf dengan baris baru (newline ganda \\n\\n) agar tidak menumpuk. Gunakan tabel Markdown (dengan header | Kolom |) pada konten yang sesuai agar tersusun rapi.
-6. Pastikan hanya mengembalikan properti JSON untuk fitur yang diminta. PASTIKAN JSON VALID.`;
+1. WAJIB gunakan istilah baku "Murid" (DILARANG memakai "siswa" atau "peserta didik").
+2. JANGAN memuat singkatan "P5" atau istilah "Proyek Penguatan Profil Pelajar Pancasila". Gantilah semua dengan istilah "Kokurikuler" atau "Kegiatan Kokurikuler" atau "Modul Kokurikuler".
+3. Tuliskan teks dalam bahasa Indonesia yang baku, formal, dan BEBAS dari kesalahan tik (typo).
+4. Hindari adanya spasi ganda yang aneh, tab kosong, atau pemisahan kata yang tidak semestinya di dalam teks atau daftar list.
+5. Untuk penulisan rumus/ekspresi matematika, gunakan teks biasa yang jelas dan mudah dibaca.
+6. PENTING: Untuk cetak yang rapi, susun konten paragraf dengan baris baru (newline ganda \\n\\n) agar tidak menumpuk. Gunakan tabel Markdown (dengan header | Kolom |) pada konten yang sesuai agar tersusun rapi.
+7. Pastikan hanya mengembalikan properti JSON untuk fitur yang diminta. PASTIKAN JSON VALID.`;
 
       const response = await ai.models.generateContent({
         model: selectedModel,
@@ -469,13 +495,13 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
           onClick={() => setFormatPerangkat('standar')}
           className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'standar' ? 'bg-white text-gray-900 shadow-md transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
         >
-          Standar
+          Standar Kemendikdasmen
         </button>
         <button 
           onClick={() => setFormatPerangkat('kemenag')}
           className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'kemenag' ? 'bg-red-50 text-red-700 shadow-md border border-red-200 transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
         >
-          Kemenag (Berbasis Cinta)
+          Kemenag (Panca Cinta)
         </button>
       </div>
 
@@ -531,26 +557,32 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-widest mb-2">Jenjang</label>
                   <select 
                     className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-red-500 transition-all outline-none"
-                    value={formData.jenjang}
+                    value={activeEduLevel}
                     onChange={(e) => {
                       const newJenjang = e.target.value;
-                      const validFase = newJenjang === 'SD/MI' ? 'Fase A' : newJenjang === 'SMP/MTs' ? 'Fase D' : 'Fase E';
-                      setFormData({...formData, jenjang: newJenjang, fase: validFase, kelas: KELAS_OPTIONS[validFase as keyof typeof KELAS_OPTIONS][0]});
+                      const firstPhase = phaseClassMap[newJenjang]?.phases[0]?.id || 'A';
+                      const firstKelas = phaseClassMap[newJenjang]?.classes[firstPhase]?.[0]?.id || '';
+                      const firstSub = getSubjectsForLevelAndPhase(newJenjang, firstPhase)[0]?.id || '';
+                      setFormData({...formData, jenjang: newJenjang, fase: firstPhase, kelas: firstKelas, mataPelajaran: firstSub, topikMateri: '', isCustomTopik: false});
                     }}
                   >
-                    {JENJANG_OPTIONS.map(j => <option className="bg-white text-black" key={j} value={j}>{j}</option>)}
+                    {educationLevels.map(j => <option className="bg-white text-black" key={j.id} value={j.id}>{j.label}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-widest mb-2">Fase</label>
                   <select 
                     className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-red-500 transition-all outline-none"
-                    value={formData.fase}
-                    onChange={(e) => setFormData({...formData, fase: e.target.value, kelas: KELAS_OPTIONS[e.target.value as keyof typeof KELAS_OPTIONS][0]})}
+                    value={activeFase}
+                    onChange={(e) => {
+                      const newFase = e.target.value;
+                      const firstKelas = phaseClassMap[activeEduLevel]?.classes[newFase]?.[0]?.id || '';
+                      const subs = getSubjectsForLevelAndPhase(activeEduLevel, newFase);
+                      const keepMapel = subs.find(s => s.id === formData.mataPelajaran) ? formData.mataPelajaran : (subs[0]?.id || '');
+                      setFormData({...formData, fase: newFase, kelas: firstKelas, mataPelajaran: keepMapel});
+                    }}
                   >
-                    {(formData.jenjang === 'SD/MI' ? ['Fase A', 'Fase B', 'Fase C'] : 
-                      formData.jenjang === 'SMP/MTs' ? ['Fase D'] : 
-                      ['Fase E', 'Fase F']).map(f => <option className="bg-white text-black" key={f} value={f}>{f}</option>)}
+                    {availablePhases.map(f => <option className="bg-white text-black" key={f.id} value={f.id}>{f.label}</option>)}
                   </select>
                 </div>
               </div>
@@ -562,8 +594,8 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                   value={formData.kelas}
                   onChange={(e) => setFormData({...formData, kelas: e.target.value})}
                 >
-                  {(KELAS_OPTIONS[formData.fase as keyof typeof KELAS_OPTIONS] || []).map(k => (
-                    <option className="bg-white text-black" key={k} value={k}>{k}</option>
+                  {availableClasses.map(k => (
+                    <option className="bg-white text-black" key={k.id} value={k.id}>{k.label}</option>
                   ))}
                 </select>
               </div>
@@ -574,10 +606,10 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                   <select 
                     className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-red-500 transition-all outline-none mb-2"
                     value={formData.mataPelajaran}
-                    onChange={(e) => setFormData({...formData, mataPelajaran: e.target.value})}
+                    onChange={(e) => setFormData({...formData, mataPelajaran: e.target.value, topikMateri: '', isCustomTopik: false})}
                   >
                     <option className="bg-white text-black" value="">-- Pilih Mata Pelajaran --</option>
-                    {MAPEL_UMUM.map(m => <option className="bg-white text-black" key={m} value={m}>{m}</option>)}
+                    {availableSubjects.map(m => <option className="bg-white text-black" key={m.id} value={m.id}>{m.label}</option>)}
                     <option className="bg-white text-black" value="Lainnya">+ Tambah Mapel Lainnya</option>
                   </select>
                   {formData.mataPelajaran === 'Lainnya' && (
@@ -606,7 +638,7 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                   className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-red-500 transition-all outline-none"
                 >
                   <option value="">-- Pilih Topik --</option>
-                  {(topicsBySubject[formData.mataPelajaran === 'Lainnya' ? formData.customMapel : formData.mataPelajaran] || topicsBySubject['default'] || []).map((topic: string, idx: number) => (
+                  {(topicsBySubject[formData.mataPelajaran] || topicsBySubject['default'] || []).map((topic: string, idx: number) => (
                     <option key={idx} value={topic}>{topic}</option>
                   ))}
                   <option value="lainnya">Lainnya (+ Input Manual)</option>
@@ -629,17 +661,17 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                     onChange={(e) => setFormData({...formData, hasInklusi: e.target.checked})}
                     className="w-4 h-4 rounded border-black text-red-500 focus:ring-red-500 focus:ring-offset-white bg-white"
                   />
-                  <span className="text-sm font-medium text-gray-700">Terdapat Anak Inklusi</span>
+                  <span className="text-sm font-medium text-gray-700">Terdapat Murid Inklusi</span>
                 </label>
                 
                 {formData.hasInklusi && (
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 uppercase tracking-widest mb-2">Jumlah Siswa Inklusi</label>
+                    <label className="block text-xs font-bold text-gray-600 uppercase tracking-widest mb-2">Jumlah Murid Inklusi</label>
                     <input 
                       type="number"
                       min="1"
                       className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-red-500 transition-all outline-none"
-                      placeholder="Masukkan jumlah siswa inklusi..."
+                      placeholder="Masukkan jumlah murid inklusi..."
                       value={formData.jumlahInklusi}
                       onChange={(e) => setFormData({...formData, jumlahInklusi: e.target.value})}
                     />

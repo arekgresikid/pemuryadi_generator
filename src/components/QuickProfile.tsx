@@ -28,7 +28,7 @@ export default function QuickProfile() {
       setFormData({
         displayName: profile.displayName || '',
         nip: profile.nip || '',
-        jenjang: profile.jenjang || 'SD',
+        jenjang: (profile.jenjang || 'SD').toUpperCase().startsWith('PAUD') ? 'PAUD' : (profile.jenjang || 'SD'),
         tahunPelajaran: profile.tahunPelajaran || '2026/2027',
         namaSekolah: profile.namaSekolah || '',
         kepalaSekolah: profile.kepalaSekolah || '',
@@ -106,7 +106,7 @@ export default function QuickProfile() {
                   value={formData.tahunPelajaran}
                   onChange={(e) => setFormData({...formData, tahunPelajaran: e.target.value})}
                   className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-black focus:border-red-500 focus:bg-white outline-none transition-all"
-                  placeholder="2025/2026"
+                  placeholder="2026/2027"
                 />
               </div>
               <div className="col-span-2">
@@ -156,11 +156,12 @@ export default function QuickProfile() {
                   onChange={(e) => setFormData({...formData, jenjang: e.target.value})}
                   className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-black focus:border-red-500 focus:bg-white outline-none transition-all"
                 >
-                  <option value="PAUD/TK">PAUD/TK</option>
-                  <option value="SD">SD</option>
-                  <option value="SMP">SMP</option>
-                  <option value="SMA">SMA</option>
-                  <option value="SMK">SMK</option>
+                  <option value="PAUD">PAUD / TK / RA</option>
+                  <option value="SD">SD / MI</option>
+                  <option value="SMP">SMP / MTs</option>
+                  <option value="SMA">SMA / MA</option>
+                  <option value="SMK">SMK / MAK</option>
+                  <option value="SLB">SLB (Pendidikan Khusus)</option>
                 </select>
               </div>
             </div>

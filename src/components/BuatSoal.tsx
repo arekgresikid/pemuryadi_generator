@@ -3,8 +3,8 @@ import toast from 'react-hot-toast';
 import ModelSelector from './ModelSelector';
 
 import { GoogleGenAI, Type } from '../lib/genai';
-import { educationLevels, phaseClassMap, subjectsByLevel, cpData } from '../constants';
-import { TKA_LITERASI_CONFIG, TKA_NUMERASI_CONFIG, getTKALiterasiConfig, getTKANumerasiConfig, getTKABahasaInggrisConfig, getTKAConfigBySubtype, buildTKAMatriksText } from '../data/tkaData';
+import { educationLevels, phaseClassMap, subjectsByLevel, cpData, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
+import { TKA_LITERASI_CONFIG, TKA_NUMERASI_CONFIG, TKA_SMA_PILIHAN_SUBJECTS, getTKALiterasiConfig, getTKANumerasiConfig, getTKABahasaInggrisConfig, getTKAPilihanConfig, getTKAConfigBySubtype, buildTKAMatriksText } from '../data/tkaData';
 import { Loader2, FileText, List, Printer, AlertTriangle, Lightbulb, Sparkles, Save , Trash2, CheckCircle, ChevronDown, Copy, Check, Info, Image as ImageIcon, AlertCircle, RefreshCw, BookOpen, Calculator, Globe, Landmark } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
@@ -87,6 +87,7 @@ export default function BuatSoal() {
     indikator: string;
     tipeUjian: string;
     subTipeUjian: string;
+    mapelPilihanTKA?: string;
     tarafOlimpiade?: string;
     bentukSoal: string[];
     kerangkaTaksonomi: string;
@@ -112,6 +113,7 @@ export default function BuatSoal() {
     indikator: '',
     tipeUjian: 'Ujian Biasa',
     subTipeUjian: 'TKA Literasi',
+    mapelPilihanTKA: 'fisika',
     tarafOlimpiade: 'Kabupaten (OSN-K / SASMO)',
     bentukSoal: ['Pilihan Ganda'],
     kerangkaTaksonomi: 'Bloom',
@@ -442,7 +444,7 @@ export default function BuatSoal() {
     if (profile && !formData.jenjang) {
       setFormData(prev => ({
         ...prev,
-        jenjang: profile.jenjang?.toLowerCase() || 'sd'
+        jenjang: normalizeJenjang(profile.jenjang)
       }));
     } else if (!formData.jenjang) {
       setFormData(prev => ({ ...prev, jenjang: 'sd' }));
@@ -457,23 +459,25 @@ export default function BuatSoal() {
       const classes = phaseClassMap[formData.jenjang]?.classes[firstPhase] || [];
       const firstClass = classes[0]?.id || '';
       
-      const subjects = subjectsByLevel[formData.jenjang] || [];
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, firstPhase);
       const firstSubject = subjects[0]?.id || '';
       
       setFormData(prev => ({ ...prev, fase: firstPhase, kelas: firstClass, mapel: firstSubject }));
     } else {
       const classes = phaseClassMap[formData.jenjang]?.classes[formData.fase] || [];
-      if (!classes.find(c => c.id === formData.kelas)) {
-        setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
+      const subjects = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase);
+      const nextKelas = classes.find(c => c.id === formData.kelas) ? formData.kelas : (classes[0]?.id || '');
+      const nextMapel = subjects.some(s => s.id === formData.mapel) ? formData.mapel : (subjects[0]?.id || formData.mapel);
+      if (nextKelas !== formData.kelas || nextMapel !== formData.mapel) {
+        setFormData(prev => ({ ...prev, kelas: nextKelas, mapel: nextMapel }));
       }
     }
   }, [formData.jenjang, formData.fase]);
 
   const getCP = () => {
-    const nested = cpData[formData.mapel]?.[formData.fase];
-    if (nested) return nested;
-    const flatKey = `${formData.jenjang}-${formData.mapel}-${formData.fase}`;
-    return cpData[flatKey] || 'Capaian Pembelajaran belum tersedia untuk kombinasi ini.';
+    const resolved = getCPText(formData.mapel, formData.fase, formData.jenjang);
+    if (resolved) return `${resolved} (${getCPCitation(formData.mapel)})`;
+    return 'Capaian Pembelajaran belum tersedia untuk kombinasi ini.';
   };
 
   const parseAIJson = (rawText: string) => {
@@ -555,28 +559,32 @@ export default function BuatSoal() {
 
       const rawJenjangLabel = educationLevels.find(l => l.id === formData.jenjang)?.label || formData.jenjang;
       const jenjangLabel = rawJenjangLabel;
-      const baseMapelLabel = subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
+      const baseMapelLabel = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).find(s => s.id === formData.mapel)?.label || subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
       let mapelLabel = baseMapelLabel;
       let cp = getCP();
 
-      const headerStandardPrompt = 'Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.';
+      const headerStandardPrompt = `${KEMENDIKDASMEN_STANDARD_HEADER}\nRujukan Resmi Asesmen Nasional/TKA: Permendikdasmen No. 9 Tahun 2025, Perka BSKAP No. 045/H/AN/2025 (SMA/MA/SMK), dan Perka BSKAP No. 047/H/AN/2025 (SD/MI & SMP/MTs).`;
 
       if (formData.tipeUjian === 'Other') {
         if (formData.subTipeUjian === 'TKA Literasi') {
           mapelLabel = 'Bahasa Indonesia (TKA Literasi Membaca)';
-          cp = cpData['bahasa-indonesia']?.[formData.fase] || cpData[`${formData.jenjang}-bahasa-indonesia-${formData.fase}`] || cp;
+          cp = getCPText('bahasa-indonesia', formData.fase, formData.jenjang) || cp;
         } else if (formData.subTipeUjian === 'TKA Numerasi') {
           mapelLabel = 'Matematika (TKA Numerasi)';
-          cp = cpData['matematika']?.[formData.fase] || cpData[`${formData.jenjang}-matematika-${formData.fase}`] || cp;
+          cp = getCPText('matematika', formData.fase, formData.jenjang) || cp;
         } else if (formData.subTipeUjian === 'TKA Literasi Bahasa Inggris') {
           mapelLabel = `Bahasa Inggris (TKA Literasi Bahasa Inggris ${jenjangLabel})`;
-          cp = cpData['bahasa-inggris']?.[formData.fase] || cpData[`${formData.jenjang}-bahasa-inggris-${formData.fase}`] || cp;
+          cp = getCPText('bahasa-inggris', formData.fase, formData.jenjang) || cp;
+        } else if (formData.subTipeUjian === 'TKA Mata Pelajaran Pilihan') {
+          const pilSubj = TKA_SMA_PILIHAN_SUBJECTS.find(s => s.id === formData.mapelPilihanTKA) || TKA_SMA_PILIHAN_SUBJECTS[0];
+          mapelLabel = `${pilSubj.label} (TKA Mapel Pilihan SMA/MA/SMK — Perka BSKAP 045/2025)`;
+          cp = getCPText(pilSubj.id, formData.fase || 'F', formData.jenjang || 'sma') || `Cakupan Resmi TKA Mata Pelajaran Pilihan ${pilSubj.label} (Perka BSKAP No. 045/H/AN/2025): ${pilSubj.cakupan.join('; ')}.`;
         } else if (formData.subTipeUjian === 'TKA Survei Lingkungan Belajar') {
           mapelLabel = 'Survei Lingkungan Belajar (Sulingjar)';
-          cp = 'Instrumen Evaluasi Iklim Keamanan, Kebinekaan, Inklusivitas, Kepemimpinan Instruksional, dan Kualitas Pembelajaran Satuan Pendidikan (Standar Pusmendik).';
+          cp = 'Instrumen Evaluasi Iklim Keamanan & Budaya Sekolah Aman dan Nyaman (Permendikdasmen No. 6 Tahun 2026), Kebinekaan, Inklusivitas, Kepemimpinan Instruksional, dan Kualitas Pembelajaran Mendalam Satuan Pendidikan (Standar Pusmendik BKPDM).';
         } else if (formData.subTipeUjian === 'TKA Survei Karakter') {
-          mapelLabel = 'Survei Karakter (Profil Lulusan)';
-          cp = 'Instrumen Asesmen Kematangan Karakter, Dilema Moral/Etika (SJT), Integritas, Kebinekaan Global, Gotong Royong, Kemandirian, Penalaran Kritis, dan Kreativitas.';
+          mapelLabel = 'Survei Karakter (8 Dimensi Profil Lulusan — Permendikdasmen 10/2025)';
+          cp = 'Instrumen Asesmen Kematangan Karakter Murid dan Dilema Moral/Etika (SJT) yang mengukur 8 Dimensi Profil Lulusan (Permendikdasmen No. 10 Tahun 2025): Keimanan & Ketakwaan terhadap Tuhan YME, Kewargaan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, dan Komunikasi.';
         }
       }
 
@@ -584,6 +592,7 @@ export default function BuatSoal() {
         mapel: formData.mapel,
         tipeUjian: formData.tipeUjian,
         subTipeUjian: formData.subTipeUjian,
+        mapelPilihanTKA: formData.mapelPilihanTKA,
       });
 
       const kerangkaTaksonomiLabel = formData.kerangkaTaksonomi === 'Bloom'
@@ -605,13 +614,13 @@ export default function BuatSoal() {
           : 'Fokuskan soal pada Materi/Indikator yang diisi guru, lalu petakan setiap butir ke elemen/subkompetensi yang paling sesuai dalam matriks di atas.'}`;
       };
 
-      const tkaCfgForStimulus = formData.tipeUjian === 'Other' ? getTKAConfigBySubtype(formData.subTipeUjian, formData.jenjang) : null;
+      const tkaCfgForStimulus = formData.tipeUjian === 'Other' ? getTKAConfigBySubtype(formData.subTipeUjian, formData.jenjang, formData.mapelPilihanTKA) : null;
       const useStimulus = !!tkaCfgForStimulus || formData.tipeUjian === 'Asesmen Nasional';
 
       if (type === 'kisi-kisi') {
         let tkaSpecificPrompt = '';
         if (formData.tipeUjian === 'Other') {
-          const tkaCfg = getTKAConfigBySubtype(formData.subTipeUjian, formData.jenjang);
+          const tkaCfg = getTKAConfigBySubtype(formData.subTipeUjian, formData.jenjang, formData.mapelPilihanTKA);
           if (tkaCfg) {
             tkaSpecificPrompt = `\n\n${tkaCfg.promptRules}\n\nWAJIB: Seluruh elemen, tujuan pembelajaran, materi, dan indikator soal kisi-kisi HARUS secara eksplisit mengacu pada Kerangka dan Matriks Asesmen Resmi ${tkaCfg.nama} untuk jenjang ${(formData.jenjang || 'SD').toUpperCase()}.`;
             tkaSpecificPrompt += tkaMatriksInstruction(tkaCfg);
@@ -659,6 +668,7 @@ export default function BuatSoal() {
             mapel: formData.mapel,
             tipeUjian: formData.tipeUjian,
             subTipeUjian: formData.subTipeUjian,
+            mapelPilihanTKA: formData.mapelPilihanTKA,
             tarafOlimpiade: formData.tarafOlimpiade,
             kerangkaTaksonomi: formData.kerangkaTaksonomi,
             levelKognitif: formData.levelKognitif,
@@ -702,7 +712,7 @@ Indikator Asesmen: ${indikatorLine}
 Bentuk Soal: ${formData.bentukSoal.join(', ')}
 Level Kognitif (${kerangkaTaksonomiLabel}): ${formData.levelKognitif.join(', ')}
 ${batchBreakdown}
-${formData.hasInklusi ? `Terdapat Anak Inklusi: Ya, berjumlah ${formData.jumlahInklusi} siswa. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk anak inklusi.` : ''}
+${formData.hasInklusi ? `Terdapat Murid Berkebutuhan Khusus (Inklusi): Ya, berjumlah ${formData.jumlahInklusi} murid. Pastikan hasil menyediakan adaptasi atau modifikasi untuk murid inklusi.` : ''}
 ${tkaSpecificPrompt}${prevIndikators}
 
 PENTING:
@@ -1017,7 +1027,7 @@ Berikan output dalam format JSON murni:
 
           let extraInstructions = '';
           if (formData.tipeUjian === 'Other' && formData.subTipeUjian) {
-            const tkaCfg = getTKAConfigBySubtype(formData.subTipeUjian, formData.jenjang);
+            const tkaCfg = getTKAConfigBySubtype(formData.subTipeUjian, formData.jenjang, formData.mapelPilihanTKA);
             if (tkaCfg) {
               extraInstructions += `\n- PANDUAN DAN MATRIKS RESMI ${tkaCfg.nama.toUpperCase()}:\n${tkaCfg.promptRules}\n- PENTING KHUSUS ${formData.subTipeUjian.toUpperCase()}: Setiap butir soal WAJIB memenuhi standar stimulus, batasan jumlah kata bacaan/soal, karakteristik kebahasaan/matematika, level kognitif resmi (knowing/understanding, applying, reasoning), dan matriks subkompetensi resmi TKA jenjang ${(formData.jenjang || 'SD').toUpperCase()}.`;
               extraInstructions += tkaMatriksInstruction(tkaCfg);
@@ -1091,6 +1101,7 @@ Berikan output dalam format JSON murni:
             mapel: formData.mapel,
             tipeUjian: formData.tipeUjian,
             subTipeUjian: formData.subTipeUjian,
+            mapelPilihanTKA: formData.mapelPilihanTKA,
             tarafOlimpiade: formData.tarafOlimpiade,
             kerangkaTaksonomi: formData.kerangkaTaksonomi,
             levelKognitif: formData.levelKognitif,
@@ -1352,6 +1363,7 @@ Berikan output dalam format JSON murni:
           mapel: resultSoal.meta?.mapel,
           tipeUjian: resultSoal.meta?.tipeUjian,
           subTipeUjian: resultSoal.meta?.subTipeUjian,
+          mapelPilihanTKA: resultSoal.meta?.mapelPilihanTKA,
         });
 
         const prompt = `Buatkan Kunci Jawaban, Pembahasan ringkas & logis, serta Skor untuk daftar soal ${resultSoal.meta?.mapelLabel || ''} (${resultSoal.meta?.jenjangLabel || ''}, ${resultSoal.meta?.tipeUjian || ''}) berikut.
@@ -1809,6 +1821,7 @@ Berikan output JSON murni sesuai skema.`;
       mapel: meta?.mapel,
       tipeUjian: meta?.tipeUjian,
       subTipeUjian: meta?.subTipeUjian,
+      mapelPilihanTKA: meta?.mapelPilihanTKA,
     });
     const isTwoCol = type === 'naskah' && (formData.layoutCetak || meta?.layoutCetak || '1-kolom') === '2-kolom';
     const stimulusList: any[] = Array.isArray(resultSoal.stimulusList) ? resultSoal.stimulusList : [];
@@ -2111,7 +2124,7 @@ Berikan output JSON murni sesuai skema.`;
                             onClick={() => {
                               if (tipe === 'Other') {
                                 const sub = formData.subTipeUjian || 'TKA Literasi';
-                                const isTKAAcademic = ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris'].includes(sub);
+                                const isTKAAcademic = ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris', 'TKA Mata Pelajaran Pilihan'].includes(sub);
                                 const syncedMapel = sub === 'TKA Literasi'
                                   ? 'bahasa-indonesia'
                                   : sub === 'TKA Numerasi'
@@ -2158,40 +2171,63 @@ Berikan output JSON murni sesuai skema.`;
                     </div>
 
                     {formData.tipeUjian === 'Other' && (
-                      <div className="flex-1 w-full min-w-[200px] animate-in fade-in slide-in-from-top-1 duration-200">
-                        <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wider">Sub-Tipe Ujian (TKA / Try Out)</label>
-                        <select
-                          value={formData.subTipeUjian}
-                          onChange={e => {
-                            const newSub = e.target.value;
-                            let newMapel = formData.mapel;
-                            if (newSub === 'TKA Literasi') {
-                              newMapel = 'bahasa-indonesia';
-                            } else if (newSub === 'TKA Numerasi') {
-                              newMapel = 'matematika';
-                            } else if (newSub === 'TKA Literasi Bahasa Inggris') {
-                              newMapel = 'bahasa-inggris';
-                            }
-                            const isTKAAcademic = ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris'].includes(newSub);
-                            setFormData({
-                              ...formData,
-                              subTipeUjian: newSub,
-                              mapel: newMapel,
-                              ...(isTKAAcademic ? {
-                                kerangkaTaksonomi: 'TKA',
-                                levelKognitif: ['Level 1 - Pengetahuan & Pemahaman', 'Level 2 - Aplikasi', 'Level 3 - Penalaran']
-                              } : {})
-                            });
-                          }}
-                          className="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
-                        >
-                          <option value="TKA Literasi">TKA: Literasi (Bahasa Indonesia)</option>
-                          <option value="TKA Numerasi">TKA: Numerasi (Matematika)</option>
-                          <option value="TKA Literasi Bahasa Inggris">TKA: Literasi Bahasa Inggris (SMA/SMK)</option>
-                          <option value="TKA Survei Lingkungan Belajar">TKA: Survei Lingkungan Belajar (Sulingjar)</option>
-                          <option value="TKA Survei Karakter">TKA: Survei Karakter</option>
-                          <option value="Try Out">Try Out</option>
-                        </select>
+                      <div className="flex-1 w-full min-w-[200px] animate-in fade-in slide-in-from-top-1 duration-200 space-y-2">
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wider">Sub-Tipe Ujian (TKA / Try Out)</label>
+                          <select
+                            value={formData.subTipeUjian}
+                            onChange={e => {
+                              const newSub = e.target.value;
+                              let newMapel = formData.mapel;
+                              let nextJenjang = formData.jenjang;
+                              if (newSub === 'TKA Literasi') {
+                                newMapel = 'bahasa-indonesia';
+                              } else if (newSub === 'TKA Numerasi') {
+                                newMapel = 'matematika';
+                              } else if (newSub === 'TKA Literasi Bahasa Inggris') {
+                                newMapel = 'bahasa-inggris';
+                              } else if (newSub === 'TKA Mata Pelajaran Pilihan') {
+                                if (!['sma', 'smk'].includes(formData.jenjang)) {
+                                  nextJenjang = 'sma';
+                                }
+                              }
+                              const isTKAAcademic = ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris', 'TKA Mata Pelajaran Pilihan'].includes(newSub);
+                              setFormData({
+                                ...formData,
+                                jenjang: nextJenjang,
+                                subTipeUjian: newSub,
+                                mapel: newMapel,
+                                ...(isTKAAcademic ? {
+                                  kerangkaTaksonomi: 'TKA',
+                                  levelKognitif: ['Level 1 - Pengetahuan & Pemahaman', 'Level 2 - Aplikasi', 'Level 3 - Penalaran']
+                                } : {})
+                              });
+                            }}
+                            className="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
+                          >
+                            <option value="TKA Literasi">TKA: Literasi (Bahasa Indonesia)</option>
+                            <option value="TKA Numerasi">TKA: Numerasi (Matematika)</option>
+                            <option value="TKA Literasi Bahasa Inggris">TKA: Literasi Bahasa Inggris (SMA/SMK)</option>
+                            <option value="TKA Mata Pelajaran Pilihan">TKA: Mata Pelajaran Pilihan SMA/MA/SMK (Perka BSKAP 045/2025)</option>
+                            <option value="TKA Survei Lingkungan Belajar">TKA: Survei Lingkungan Belajar (Sulingjar)</option>
+                            <option value="TKA Survei Karakter">TKA: Survei Karakter (8 Dimensi Profil Lulusan)</option>
+                            <option value="Try Out">Try Out</option>
+                          </select>
+                        </div>
+                        {formData.subTipeUjian === 'TKA Mata Pelajaran Pilihan' && (
+                          <div>
+                            <label className="block text-xs font-semibold text-blue-700 mb-1 uppercase tracking-wider">Pilih Mata Pelajaran Pilihan TKA (19 Mapel Resmi)</label>
+                            <select
+                              value={formData.mapelPilihanTKA || 'fisika'}
+                              onChange={e => setFormData({ ...formData, mapelPilihanTKA: e.target.value })}
+                              className="w-full p-2.5 border border-blue-300 rounded-lg text-sm bg-blue-50/50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
+                            >
+                              {TKA_SMA_PILIHAN_SUBJECTS.map(s => (
+                                <option key={s.id} value={s.id}>[{s.kelompok}] {s.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -2268,7 +2304,7 @@ Berikan output JSON murni sesuai skema.`;
                         onChange={e => setFormData({...formData, mapel: e.target.value})}
                         className="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-900 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
                       >
-                        {subjectsByLevel[formData.jenjang]?.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                        {getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
                       </select>
                     </div>
                   </div>
@@ -2282,10 +2318,10 @@ Berikan output JSON murni sesuai skema.`;
                 <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex flex-col gap-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-100 pb-2 gap-2">
                     <h3 className="font-bold text-gray-800 text-sm">2. Materi & Indikator</h3>
-                    {formData.tipeUjian === 'Other' && (formData.subTipeUjian === 'TKA Literasi' || formData.subTipeUjian === 'TKA Numerasi' || formData.subTipeUjian === 'TKA Literasi Bahasa Inggris') && (
+                    {formData.tipeUjian === 'Other' && ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris', 'TKA Mata Pelajaran Pilihan'].includes(formData.subTipeUjian) && (
                       <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200 flex items-center gap-1.5 self-start sm:self-auto">
                         <Sparkles size={12} className="text-blue-500" />
-                        Standar Resmi {formData.subTipeUjian} ({(formData.jenjang || 'SD').toUpperCase()}) Aktif
+                        Standar Resmi {formData.subTipeUjian === 'TKA Mata Pelajaran Pilihan' ? `TKA ${TKA_SMA_PILIHAN_SUBJECTS.find(s => s.id === formData.mapelPilihanTKA)?.label || 'Mapel Pilihan'}` : formData.subTipeUjian} ({(formData.jenjang || 'SD').toUpperCase()}) Aktif
                       </span>
                     )}
                     {formData.tipeUjian === 'Olimpiade' && (
@@ -2503,7 +2539,7 @@ Berikan output JSON murni sesuai skema.`;
                     <AIAssistedInput type="text"
                       value={formData.materi}
                       onChange={e => setFormData({...formData, materi: e.target.value})}
-                      placeholder={formData.tipeUjian === 'Other' && ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris'].includes(formData.subTipeUjian) ? 'Kosongkan agar Model AI memilih otomatis dari standar resmi' : 'Contoh: Pecahan, Ekosistem, dll.'}
+                      placeholder={formData.tipeUjian === 'Other' && ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris', 'TKA Mata Pelajaran Pilihan'].includes(formData.subTipeUjian) ? 'Kosongkan agar Model AI memilih otomatis dari standar resmi' : 'Contoh: Pecahan, Ekosistem, dll.'}
                       className="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-900 placeholder-slate-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
                     />
                   </div>
@@ -2513,7 +2549,7 @@ Berikan output JSON murni sesuai skema.`;
                       <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wider">Indikator Asesmen</label>
                       <AIAssistedTextarea value={formData.indikator}
                         onChange={e => setFormData({...formData, indikator: e.target.value})}
-                        placeholder={formData.tipeUjian === 'Other' && ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris'].includes(formData.subTipeUjian) ? 'Kosongkan agar Model AI memilih otomatis dari standar resmi' : 'Contoh: Peserta didik dapat menganalisis...'}
+                        placeholder={formData.tipeUjian === 'Other' && ['TKA Literasi', 'TKA Numerasi', 'TKA Literasi Bahasa Inggris', 'TKA Mata Pelajaran Pilihan'].includes(formData.subTipeUjian) ? 'Kosongkan agar Model AI memilih otomatis dari standar resmi' : 'Contoh: Murid dapat menganalisis...'}
                         className="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-900 placeholder-slate-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all h-24" />
                     </div>
                   </div>
@@ -2777,17 +2813,17 @@ Berikan output JSON murni sesuai skema.`;
                           onChange={(e) => setFormData({...formData, hasInklusi: e.target.checked})}
                           className="w-4 h-4 rounded border-slate-600 text-blue-600 focus:ring-blue-500 focus:ring-offset-white bg-white"
                         />
-                        <span className="text-sm font-medium text-gray-700">Terdapat Anak Inklusi</span>
+                        <span className="text-sm font-medium text-gray-700">Terdapat Murid Berkebutuhan Khusus (Inklusi)</span>
                       </label>
                       
                       {formData.hasInklusi && (
                         <div className="pl-7 animate-in fade-in duration-200">
-                          <label className="block text-[10px] font-semibold text-gray-500 mb-1 uppercase tracking-wider">Jumlah Siswa Inklusi</label>
+                          <label className="block text-[10px] font-semibold text-gray-500 mb-1 uppercase tracking-wider">Jumlah Murid Inklusi</label>
                           <input 
                             type="number" 
                             min="1" 
                             className="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-900 placeholder-slate-400 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
-                            placeholder="Masukkan jumlah siswa inklusi..."
+                            placeholder="Masukkan jumlah murid inklusi..."
                             value={formData.jumlahInklusi === 0 ? "" : formData.jumlahInklusi}
                             onChange={(e) => setFormData({...formData, jumlahInklusi: parseInt(e.target.value) || 0})}
                           />
@@ -3137,6 +3173,7 @@ Berikan output JSON murni sesuai skema.`;
                     mapel: resultSoal.meta?.mapel,
                     tipeUjian: resultSoal.meta?.tipeUjian,
                     subTipeUjian: resultSoal.meta?.subTipeUjian,
+                    mapelPilihanTKA: resultSoal.meta?.mapelPilihanTKA,
                   });
                   return (
                   <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">

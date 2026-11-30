@@ -78,7 +78,7 @@ Jika ada data yang tampak tidak konsisten, gunakan logika 'Venn Diagram' untuk m
 Pastikan rekomendasi memiliki keterkaitan kuat antara gap yang teridentifikasi dan program intervensi yang disusun.
 DILARANG KERAS memberikan sapaan, pembukaan, atau penutup. Fokus pada output audit yang preskriptif.
 
-WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
+WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
 ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
 
@@ -408,13 +408,13 @@ function SraWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?:
       }
       conversationContents.push({ role: 'user', parts: [{ text: promptDetail }] });
 
-      const systemInstruction = `Anda adalah Analis Strategis Data Senior dari Kementerian Pendidikan yang mengaudit Sekolah Ramah Anak (SRA). 
-Tugas utama Anda adalah mengevaluasi pemetaan mutu sekolah dengan fokus pada validitas data iklim keamanan dan karakter.
+      const systemInstruction = `Anda adalah Analis Strategis Data Senior dari Kemendikdasmen yang mengaudit Sekolah Ramah Anak (SRA) dan Budaya Sekolah Aman dan Nyaman (Permendikdasmen No. 6 Tahun 2026). 
+Tugas utama Anda adalah mengevaluasi pemetaan mutu sekolah dengan fokus pada validitas data iklim keamanan, kenyamanan, dan 8 Dimensi Profil Lulusan murid. WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik").
 WAJIB gunakan analisis '5 Why' dan 'Fishbone Analysis' untuk mengidentifikasi akar masalah dari gap yang ditemukan.
 Gunakan data objektif (asesmen nasional, observasi) sebagai basis rekomendasi terintegrasi lintas standar.
 DILARANG memberikan sapaan atau penutup. Hasilkan output audit Markdown murni (Tabel, Bold, List).
 
-WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
+WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
 ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
 
@@ -572,7 +572,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
              <div className="space-y-10">
                 <div className="space-y-2">
                    <label className="text-[12px] font-bold text-gray-900 uppercase tracking-widest block border-l-[3px] border-[#2A9D8F] pl-3">Program Prioritas SRA</label>
-                   <textarea className="w-full h-32 p-4 font-sans text-sm border border-gray-200 focus:outline-none focus:border-[#2A9D8F] bg-white resize-none" placeholder="Contoh: Deklarasi dan Sosialisasi SRA ke Siswa Baru, Pelatihan Disiplin Positif untuk Pendidik." value={formData.rencana.program} onChange={e => setFormData({...formData, rencana: {...formData.rencana, program: e.target.value}})} />
+                   <textarea className="w-full h-32 p-4 font-sans text-sm border border-gray-200 focus:outline-none focus:border-[#2A9D8F] bg-white resize-none" placeholder="Contoh: Deklarasi Budaya Sekolah Aman dan Nyaman (Permendikdasmen 6/2026) ke Murid Baru, Pelatihan Disiplin Positif untuk Pendidik." value={formData.rencana.program} onChange={e => setFormData({...formData, rencana: {...formData.rencana, program: e.target.value}})} />
                 </div>
                 <div className="grid md:grid-cols-2 gap-6">
                    <div className="space-y-2">
@@ -632,7 +632,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
            {step === 4 && (
              <div className="space-y-10">
                 <div className="space-y-2">
-                   <label className="text-[12px] font-bold text-gray-900 uppercase tracking-widest block border-l-[3px] border-[#2A9D8F] pl-3">Laporan Realisasi & Dampak ke Siswa</label>
+                   <label className="text-[12px] font-bold text-gray-900 uppercase tracking-widest block border-l-[3px] border-[#2A9D8F] pl-3">Laporan Realisasi & Dampak ke Murid</label>
                    <textarea className="w-full h-32 p-4 font-sans text-sm leading-relaxed border border-gray-200 focus:outline-none focus:border-[#2A9D8F] bg-white resize-none" placeholder="Ceritakan bagaimana implementasi SRA berdampak nyata. Misal: Angka bullying menurun 30% berdasarkan survei BK bulan lalu." value={formData.pemenuhan.realisasi} onChange={e => setFormData({...formData, pemenuhan: {...formData.pemenuhan, realisasi: e.target.value}})} />
                 </div>
                 <div className="space-y-2">
@@ -806,7 +806,7 @@ Tugas Anda mendalami validitas pemetaan mutu kependudukan sekolah menggunakan an
 Identifikasi akar masalah dari ketercapaian indikator SSK dan berikan rekomendasi program yang terintegrasi standar kurikulum dan sarana.
 DILARANG memberikan sapaan atau penutup. Hasilkan output audit Markdown murni.
 
-WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
+WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
 ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
 
@@ -910,7 +910,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                      <input type="number" className="w-full p-4 font-sans text-sm border border-gray-200 focus:outline-none focus:border-[#E76F51] bg-white" placeholder="Contoh: 45" value={formData.guru} onChange={e => setFormData({...formData, guru: e.target.value})} />
                    </div>
                    <div className="space-y-2">
-                     <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest block">Jumlah Siswa</label>
+                     <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest block">Jumlah Murid</label>
                      <input type="number" className="w-full p-4 font-sans text-sm border border-gray-200 focus:outline-none focus:border-[#E76F51] bg-white" placeholder="Contoh: 1200" value={formData.siswa} onChange={e => setFormData({...formData, siswa: e.target.value})} />
                    </div>
                 </div>
@@ -1046,7 +1046,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                      <input type="number" className="w-full p-4 font-sans text-sm border border-gray-200 bg-white" placeholder="Misal: 5" value={formData.pemenuhan.duta} onChange={e => setFormData({...formData, pemenuhan: {...formData.pemenuhan, duta: e.target.value}})} />
                   </div>
                   <div className="space-y-2">
-                     <label className="text-[12px] font-bold text-gray-900 uppercase tracking-widest block border-l-[3px] border-[#E76F51] pl-3">% partisipasi siswa dalam kampanye</label>
+                     <label className="text-[12px] font-bold text-gray-900 uppercase tracking-widest block border-l-[3px] border-[#E76F51] pl-3">% partisipasi murid dalam kampanye</label>
                      <input type="number" className="w-full p-4 font-sans text-sm border border-gray-200 bg-white" placeholder="Misal: 60" value={formData.pemenuhan.partisipasi} onChange={e => setFormData({...formData, pemenuhan: {...formData.pemenuhan, partisipasi: e.target.value}})} />
                   </div>
                 </div>
@@ -1059,7 +1059,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                 <div className="space-y-4">
                    <label className="text-[12px] font-bold text-gray-900 uppercase tracking-widest block border-l-[3px] border-[#E76F51] pl-3">Tim evaluator terdiri dari:</label>
                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                      {['Kepsek', 'Pengawas', 'Komite', 'Siswa', 'LSM', 'Tidak ada'].map(val => (
+                      {['Kepsek', 'Pengawas', 'Komite', 'Murid', 'LSM', 'Tidak ada'].map(val => (
                          <label key={val} className="flex items-center gap-3 p-4 border border-gray-200 bg-white cursor-pointer hover:border-[#E76F51]">
                             <input type="checkbox" className="w-5 h-5 accent-[#E76F51]" checked={formData.evaluator.tim.includes(val)} onChange={() => toggleArray('tim', val, 'evaluator')} />
                             <span className="font-sans text-sm">{val}</span>
@@ -1153,7 +1153,7 @@ function RaporWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah
       capaian: 40,
       target: 80,
       akar: 'Kurang pendampingan dan komunitas belajar yang aktif.',
-      rtl: 'Pelatihan mandiri di PMM dan optimalisasi Komunitas Belajar (Kombel).'
+      rtl: 'Pelatihan mandiri di Ruang GTK (Rumah Pendidikan) dan optimalisasi Komunitas Belajar (Kombel).'
     },
     {
       dimensi: 'D. Mutu dan Relevansi Pembelajaran',
@@ -1279,7 +1279,7 @@ Berikan rekomendasi yang memastikan keterkaitan kuat antara masalah teridentifik
 DILARANG KERAS menyapa, memberikan pendahuluan, dan dilarang menggunakan basa-basi penutup. 
 Output Anda HARUS 100% MURNI berupa analisis audit (Markdown) tanpa paragraf pengantar AI.
 
-WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
+WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
 ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
 
@@ -1580,7 +1580,7 @@ WAJIB gunakan analisis '5 Why' dan 'Fishbone Analysis' untuk mengurai temuan aud
 Berikan rekomendasi perbaikan yang mengintegrasikan standar ISO dengan standar nasional pendidikan secara kohesif.
 DILARANG memberikan sapaan atau penutup.
 
-WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
+WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
 ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
 
@@ -1852,7 +1852,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                  <select className="w-full p-4 font-sans text-sm border border-gray-200 bg-white" value={formData.sec8.aspek} onChange={e => setFormData(prev => ({...prev, sec8: {...prev.sec8, aspek: e.target.value}}))}>
                     <option value="">-- Pilih --</option>
                     <option value="Kepuasan Orang Tua">Kepuasan Orang Tua</option>
-                    <option value="Kelulusan Siswa">Kelulusan Siswa</option>
+                    <option value="Kelulusan Murid">Kelulusan Murid</option>
                     <option value="Implementasi SOP">Implementasi SOP</option>
                  </select>
               </div>
@@ -2000,7 +2000,7 @@ function SpmiWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?
 - Akar Masalah: ${formData.m2.akar.join(', ')}
 
 3. Perundungan (D.4.4):
-- Siswa Aman (%): ${formData.m3.siswaAman} (Target: ${formData.m3.target})
+- Murid Aman (%): ${formData.m3.siswaAman} (Target: ${formData.m3.target})
 - Program Pencegahan: ${formData.m3.program.join(', ')}
 
 4. Pemanfaatan Dana BOS (E.2):
@@ -2046,7 +2046,7 @@ Anda wajib menggunakan analisis '5 Why', 'Fishbone Analysis', dan 'Venn Diagram'
 Berikan rekomendasi preskriptif yang menjamin integrasi antar program lintas standar.
 DILARANG KERAS menyapa, basa-basi pengantar, atau memberi kata penutup. Fokus pada output audit murni.
 
-WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
+WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
 ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
 
@@ -2175,7 +2175,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                 <h3 className="text-sm font-bold font-sans uppercase tracking-widest mb-6 border-b-2 border-gray-100 pb-4 text-gray-900">3. Iklim Keamanan (D.4.4)</h3>
                 <div className="bg-blue-100/20 p-6 border border-gray-100 space-y-4">
                   <div className="space-y-2">
-                      <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest block">% Siswa Aman vs Target</label>
+                      <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest block">% Murid Aman vs Target (Permendikdasmen 6/2026)</label>
                       <div className="flex items-center gap-2">
                         <input type="number" className="w-1/2 p-3 font-sans text-sm border border-gray-200 bg-white" placeholder="Capaian %" value={formData.m3.siswaAman} onChange={e => setFormData(prev => ({...prev, m3: {...prev.m3, siswaAman: Number(e.target.value)}}))} />
                         <span className="text-sm font-bold">/</span>
@@ -2509,7 +2509,7 @@ export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
          Lakukan Gap Analysis berdasarkan data di atas. Buatlah Kesimpulan Gap dalam bentuk tabel dan berikan rekomendasi aksi konkret.
       `;
       
-      const systemInstruction = "Anda adalah analis mutu strategis data Kementerian Pendidikan untuk Kurikulum Satuan Pendidikan. Evaluasi pemetaan mutu sekolah ini menggunakan analisis '5 Why' dan 'Fishbone' untuk memastikan validitas gap. Berikan rekomendasi program terintegrasi lintas standar tanpa sapaan atau penutup.\n\nWAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di \"Tab Administrasi\" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).";
+      const systemInstruction = "Anda adalah analis mutu strategis data Kementerian Pendidikan untuk Kurikulum Satuan Pendidikan. Evaluasi pemetaan mutu sekolah ini menggunakan analisis '5 Why' dan 'Fishbone' untuk memastikan validitas gap. Berikan rekomendasi program terintegrasi lintas standar tanpa sapaan atau penutup.\n\nWAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di \"Tab Administrasi\" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).";
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -2542,7 +2542,7 @@ export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
           <div className="bg-white p-8 border-l-4 border-blue-600 shadow-sm">
              <h2 className="text-2xl font-sans font-bold  mb-4">Evaluasi Kurikulum Satuan Pendidikan (KSP)</h2>
              <p className="text-sm leading-relaxed mb-6 font-sans">
-               Berdasarkan Panduan BSKAP Edisi Revisi 2025. Lakukan analisis kesenjangan aktual satuan pendidikan.
+               Berdasarkan Panduan KSP BKPDM (sebelumnya BSKAP) Kemendikdasmen 2025–2026 &amp; Permendikdasmen No. 13 Tahun 2025. Lakukan analisis kesenjangan aktual satuan pendidikan.
              </p>
              <div className="grid md:grid-cols-2 gap-6 bg-blue-100/20 p-6 border border-gray-100">
                 <div className="space-y-2 md:col-span-2">
@@ -2574,7 +2574,7 @@ export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
                 </div>
                 <div className="space-y-2 md:col-span-2">
                    <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest">Tahun Penyusunan KSP Terakhir</label>
-                   <input type="number" className="w-full p-3 font-sans text-sm border border-gray-200 bg-white" placeholder="Contoh: 2024" value={formData.tahunKsp} onChange={e => setFormData({...formData, tahunKsp: e.target.value})} />
+                   <input type="number" className="w-full p-3 font-sans text-sm border border-gray-200 bg-white" placeholder="Contoh: 2026" value={formData.tahunKsp} onChange={e => setFormData({...formData, tahunKsp: e.target.value})} />
                 </div>
              </div>
           </div>
@@ -2600,7 +2600,7 @@ export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
                      {Object.entries({
                         literasi: { label: 'Literasi', capOps: ['<50', '50-65', '66-80', '>80'] },
                         numerasi: { label: 'Numerasi', capOps: ['<50', '50-65', '66-80', '>80'] },
-                        p5: { label: 'Profil Pelajar Pancasila', capOps: ['<50', '50-65', '66-80', '>80'] },
+                        p5: { label: '8 Dimensi Profil Lulusan (Kokurikuler)', capOps: ['<50', '50-65', '66-80', '>80'] },
                         guru: { label: 'Kompetensi Guru', capOps: ['<40%', '40-60%', '61-80%', '>80%'] },
                         sarana: { label: 'Sarana Digital', capOps: ['>1:10', '1:10 s.d 1:5', '1:5 s.d 1:3', '<1:3'] },
                      }).map(([k, v], i) => (
@@ -3013,7 +3013,7 @@ function AkreditasiWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
          1. Kinerja Pendidik dalam Mengelola Proses Pembelajaran (menggantikan Mutu Guru secara konseptual)
          2. Kepemimpinan Kepala Satuan Pendidikan (Manajemen Sekolah)
          3. Iklim Lingkungan Belajar (Proses Pembelajaran/Lingkungan)
-         4. Kompetensi Hasil Pembelajaran Lulusan/Peserta Didik (Mutu Lulusan)
+         4. Kompetensi Hasil Pembelajaran Lulusan/Murid (Mutu Lulusan)
          Karakteristik murid SLB perlu dipertimbangkan, rubrik penilaian menggunakan "Perlu Perhatian", "Baik", dan "Sangat Baik".
       ` : '';
 
@@ -3044,7 +3044,7 @@ function AkreditasiWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
          Buatlah Laporan Audit Gap Analysis Eksekutif berdasarkan instruksi sistem.
       `;
       
-      const systemInstruction = "Anda adalah Asesor Akreditasi Strategis Kementerian Pendidikan. Evaluasi pemetaan akreditasi ini wajib menggunakan kerangka kerja '5 Why', 'Fishbone Analysis', dan 'Venn Diagram'. Berikan rekomendasi program terintegrasi lintas standar secara mendalam, bukan sekadar permukaan. Dilarang menggunakan sapaan, basa-basi, atau penutup.\n\nWAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di \"Tab Administrasi\" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Modul P5, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).";
+      const systemInstruction = "Anda adalah Asesor Akreditasi Strategis Kementerian Pendidikan. Evaluasi pemetaan akreditasi ini wajib menggunakan kerangka kerja '5 Why', 'Fishbone Analysis', dan 'Venn Diagram'. Berikan rekomendasi program terintegrasi lintas standar secara mendalam, bukan sekadar permukaan. Dilarang menggunakan sapaan, basa-basi, atau penutup.\n\nWAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di \"Tab Administrasi\" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).";
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({

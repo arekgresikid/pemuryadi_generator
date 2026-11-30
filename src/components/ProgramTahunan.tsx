@@ -4,9 +4,9 @@ import ModelSelector from './ModelSelector';
 import { GoogleGenAI } from '../lib/genai';
 import { Loader2, Printer, LayoutDashboard, Settings, FileText, Save , Trash2 } from 'lucide-react';
 import PrintSupportModal from './PrintSupportModal';
-import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 import { useAuth } from '../AuthContext';
-import { getWatermarkHtml, universalPrint, getSignatureHtml } from '../utils/print';
+import { getWatermarkHtml, universalPrint } from '../utils/print';
 import AIAssistedInput from './AIAssistedInput';
 import DOMPurify from 'dompurify';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -42,7 +42,7 @@ export default function ProgramTahunan() {
     const classes = phaseClassMap[formData.jenjang]?.classes[firstPhase] || [];
     const firstClass = classes[0]?.id || '';
 
-    const subjects = subjectsByLevel[formData.jenjang] || [];
+    const subjects = getSubjectsForLevelAndPhase(formData.jenjang, firstPhase);
     const firstSubject = subjects[0]?.id || '';
 
     const topics = topicsBySubject[firstSubject] || topicsBySubject['default'];
@@ -53,7 +53,12 @@ export default function ProgramTahunan() {
 
   useEffect(() => {
     const classes = phaseClassMap[formData.jenjang]?.classes[formData.fase] || [];
-    setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
+    const subjects = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase);
+    setFormData(prev => ({
+      ...prev,
+      kelas: classes[0]?.id || '',
+      mapel: subjects.some(s => s.id === prev.mapel) ? prev.mapel : (subjects[0]?.id || prev.mapel)
+    }));
   }, [formData.fase, formData.jenjang]);
 
   useEffect(() => {
@@ -87,7 +92,7 @@ export default function ProgramTahunan() {
     if (profile) {
       setFormData(prev => ({
         ...prev,
-        jenjang: profile.jenjang || prev.jenjang,
+        jenjang: normalizeJenjang(profile.jenjang),
         tahunAjaran: profile.tahunPelajaran || prev.tahunAjaran || '2026/2027',
         namaSekolah: profile.namaSekolah || prev.namaSekolah,
         namaGuru: profile.nama || profile.displayName || prev.namaGuru,
@@ -105,41 +110,44 @@ export default function ProgramTahunan() {
     setError(null);
 
     try {
-      const subjectLabel = subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
+      const subjectLabel = getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).find(s => s.id === formData.mapel)?.label || subjectsByLevel[formData.jenjang]?.find(s => s.id === formData.mapel)?.label || formData.mapel;
       const faseLabel = phaseClassMap[formData.jenjang]?.phases.find(p => p.id === formData.fase)?.label || formData.fase;
       const kelasLabel = phaseClassMap[formData.jenjang]?.classes[formData.fase]?.find(c => c.id === formData.kelas)?.label || formData.kelas;
       const jenjangLabel = educationLevels.find(l => l.id === formData.jenjang)?.label || formData.jenjang;
+      const cpTeks = getCPText(formData.mapel, formData.fase, formData.jenjang);
+      const cpSitasi = getCPCitation(formData.mapel);
 
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
-Buatlah Program Tahunan (Prota) Kurikulum Merdeka untuk mata pelajaran ${subjectLabel} Kelas ${kelasLabel} (Fase ${faseLabel}) Tahun Ajaran ${formData.tahunAjaran}.
-Gunakan sumber yang kredibel dari BSKAP Kemendikbudristek terbaru untuk tahun 2026.
+Buatlah Program Tahunan (Prota) resmi untuk mata pelajaran ${subjectLabel} Jenjang ${jenjangLabel} Kelas ${kelasLabel} (Fase ${faseLabel}) Tahun Ajaran ${formData.tahunAjaran} sesuai struktur alokasi JP **Permendikdasmen No. 13 Tahun 2025** dan rujukan CP **${cpSitasi}**.
+${cpTeks ? `Capaian Pembelajaran Resmi (${cpSitasi}): ${cpTeks}` : ''}
 ${formData.topik ? `Fokuskan atau sertakan topik/materi berikut: ${formData.topik}` : ''}
 Tingkatan Kognitif (Taksonomi Bloom): ${formData.tingkatanKognitif}
 
-PENTING - KONTEKS KURIKULUM MERDEKA & PEDAGOGI:
-1. Taksonomi Bloom: 
+PENTING - KONTEKS KURIKULUM & PEMBELAJARAN MENDALAM (2025–2026):
+1. Taksonomi & Kedalaman Berpikir:
    - Jika memilih C1-C6 spesifik, sesuaikan Kata Kerja Operasional (KKO) pada ATP dengan tingkat tersebut.
-   - Jika "Campuran", pastikan ada keseimbangan antara LOTS (Lower Order Thinking Skills: C1-C3) dan HOTS (Higher Order Thinking Skills: C4-C6).
+   - Jika "Campuran", seimbangkan pemahaman dasar dan penalaran kritis/HOTS.
    - Perhatikan Dimensi Pengetahuan: Faktual, Konseptual, Prosedural, dan Metakognitif.
    - JANGAN tampilkan label (C1, C2, dll) pada hasil akhir, cukup gunakan KKO yang tepat.
-2. Tujuan Pembelajaran (ABCD): Jika memungkinkan, formulasikan tujuan/ATP dengan prinsip Audience (Peserta didik), Behavior (Perilaku/KKO), Condition (Kondisi pembelajaran), dan Degree (Kriteria keberhasilan).
-3. TPACK & STEAM: Integrasikan pendekatan Technological Pedagogical Content Knowledge (TPACK) dan Science, Technology, Engineering, Art, Mathematics (STEAM) dalam rancangan kegiatan atau ATP jika relevan.
+2. Tujuan Pembelajaran: Formulasikan ATP yang berpusat pada **Murid** secara operasional (tanpa menulis label ABCD secara eksplisit). WAJIB gunakan istilah "Murid" (DILARANG memakai "siswa" atau "peserta didik").
+3. Pembelajaran Mendalam & 8 Dimensi Profil Lulusan: Integrasikan prinsip Berkesadaran, Bermakna, Menggembirakan serta 8 Dimensi Profil Lulusan (Permendikdasmen No. 10/2025) bila relevan.
 
 Buat dalam format HTML lengkap yang siap dicetak (A4).
 Gunakan styling CSS inline yang rapi, profesional, dan mudah dibaca.
 
 Struktur Dokumen HTML:
-1. Kop Surat/Judul: "PROGRAM TAHUNAN (PROTA) KURIKULUM MERDEKA" (Tengah/Center, Huruf Tebal)
+1. Kop Surat/Judul: "PROGRAM TAHUNAN (PROTA)" (Tengah/Center, Huruf Tebal)
 2. Identitas (Buat tanpa border luar, rapi, rata kiri):
    - Satuan Pendidikan: ${formData.namaSekolah || '...........................'}
    - Mata Pelajaran: ${subjectLabel}
    - Kelas / Fase: ${kelasLabel} / ${faseLabel}
    - Tahun Pelajaran: ${formData.tahunAjaran}
-3. Capaian Pembelajaran (CP) Fase ${faseLabel} untuk mata pelajaran ${subjectLabel}.
+3. Capaian Pembelajaran (CP) Fase ${faseLabel} (${cpSitasi}) untuk mata pelajaran ${subjectLabel}.
 4. Tabel Prota:
    - Kolom: No, Semester, Alur Tujuan Pembelajaran (ATP) / Materi Pokok, Alokasi Waktu (JP), dan Keterangan.
-   - Isi tabel dengan contoh ATP yang relevan dibagi menjadi Semester Ganjil dan Semester Genap.
+   - Isi tabel dengan ATP yang relevan dibagi menjadi Semester Ganjil dan Semester Genap sesuai alokasi JP Permendikdasmen No. 13 Tahun 2025.
+PENTING: JANGAN tambahkan kolom tanda tangan di dalam HTML karena sistem sudah menampilkannya secara otomatis di bagian bawah.
 OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag <table> yang di-style dengan border-collapse dan width 100%. Jangan membungkus bagian Identitas dengan kotak bergaris/border tebal.`;
 
       const response = await ai.models.generateContent({
@@ -170,7 +178,6 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
       universalPrint(`
         ${useLogo && logoUrl ? `<div style="text-align: center; margin-bottom: 20px;"><img src="${logoUrl}" style="height: 80px; width: auto;" alt="Logo"/></div>` : ''}
             ${printContent}
-            ${getSignatureHtml(profile)}
             ${getWatermarkHtml(profile?.role)}
       `, 'Print Program Tahunan');
     }
@@ -232,7 +239,7 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Mata Pelajaran</label>
                   <select value={formData.mapel} onChange={e => setFormData({...formData, mapel: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-orange-500 transition-all">
-                    {subjectsByLevel[formData.jenjang]?.map(sub => (
+                    {getSubjectsForLevelAndPhase(formData.jenjang, formData.fase).map(sub => (
                       <option key={sub.id} value={sub.id}>{sub.label}</option>
                     ))}
                   </select>

@@ -1,8 +1,22 @@
 [
   {
+    "version": "5.5.0",
+    "date": "30 November 2026",
+    "badge": "Terbaru",
+    "icon": "Sparkles",
+    "commits": [
+      "Pembaruan Kamus Kurikulum Nasional 2025–2026 (src/constants.ts & QuickProfile): Memutakhirkan dataset CP resmi SK Kepala BSKAP No. 046/H/KR/2025 & SK Kepala BKPDM No. 020 Tahun 2026 (Pendidikan Agama berbasis Taksonomi SOLO) untuk Fase Fondasi–F, memperbaiki key Pendidikan Pancasila & Seni, membatasi IPAS (Fase B–C) & Koding/KA (mulai Fase C), serta menyinkronkan jenjang SMK dan SLB di seluruh aplikasi.",
+      "Migrasi Istilah & Regulasi Nasional Menyeluruh: Memperbarui Kemendikbudristek menjadi Kemendikdasmen, 6 Profil Pelajar Pancasila menjadi 8 Dimensi Profil Lulusan (Permendikdasmen No. 10/2025), PPDB menjadi SPMB (Permendikdasmen No. 3/2025), PMM menjadi Ruang GTK / Rumah Pendidikan, serta menerapkan istilah resmi 'Murid' secara konsisten pada seluruh perangkat ajar, asesmen, dan cetakan.",
+      "Integrasi Resmi Kurikulum Berbasis Cinta (Panca Cinta Kemenag): Mengintegrasikan 5 Pilar Panca Cinta (KMA 1503/2025, KMA 512/2026, Kepdirjen Pendis 6077/2025) di RPM, Modul Ajar, Mengajar Harian, dan Modul Kokurikuler, sekaligus memperbaiki bug kop surat Kemenag & newline cetak di DeepLearningPlan.tsx.",
+      "Arsip Modul P5 & Upgrade Modul Kokurikuler: Memindahkan Modul P5 menjadi Arsip P5 (Legacy) dengan tombol pindah cepat ke Modul Kokurikuler, serta menambahkan 3 jalur resmi Kokurikuler (Permendikdasmen 13/2025), 4 pilar Catur Pusat Pendidikan (termasuk Media/Ekosistem Digital), dan pilihan Taksonomi SOLO.",
+      "Upgrade Buat Soal & Data TKA Resmi: Memisahkan prompt TKA Numerasi per jenjang SD/SMP/SMA-SMK (Perka BSKAP 045 & 047/2025), memperbarui Survei Karakter ke 8 Dimensi Profil Lulusan, serta menambahkan 19 Mata Pelajaran Pilihan TKA SMA/MA/SMK resmi.",
+      "Upgrade Mutu Tab Administrasi & PPPK Guru/Teknis: Menambahkan 3 pendekatan KKTP (Interval Nilai, Deskripsi Kriteria, Rubrik 4 Tahap PPA 2025), skala PPA 2025 & Taksonomi SOLO di Rubrik Penilaian, menyelaraskan Supervisi ke Permendikdasmen 1/2026 & Ruang GTK (sekaligus memperbaiki bug NIP ganda), melengkapi 38 provinsi di Kaldik & AHE, menghapus tanda tangan ganda di AHE/Prota/Promes, menambahkan jalur khusus Seleksi Kompetensi PPPK Guru & Teknis (KepmenPANRB 347/2024) di CPNSGenerator, serta menghapus file SNP.tsx yang sudah digantikan Evaluasi Mutu."
+    ]
+  },
+  {
     "version": "5.4.9",
     "date": "27 November 2026",
-    "badge": "Terbaru",
+    "badge": null,
     "icon": "Globe",
     "commits": [
       "Full-English Exam Paper di Semua Jenjang (SD, SMP, SMA/MA/SMK) & Semua Tipe Ujian: Menerapkan aturan mutlak 100% Bahasa Inggris (tanpa campur Bahasa Indonesia) pada seluruh teks siswa (stimulus, pertanyaan, opsi, pernyataan True/False, menjodohkan, soal ABK, dan kunci jawaban) terkalibrasi CEFR per fase, sementara pembahasan & kisi-kisi pegangan guru tetap jelas.",

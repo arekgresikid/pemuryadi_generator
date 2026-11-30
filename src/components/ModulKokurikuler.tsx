@@ -8,7 +8,7 @@ import { marked } from 'marked';
 import PrintSupportModal from './PrintSupportModal';
 import AIVisualGenerator from './AIVisualGenerator';
 import PDFRemixUpload from './PDFRemixUpload';
-import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, mapelNames } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, mapelNames, getSubjectsForLevelAndPhase, normalizeJenjang, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT } from '../constants';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, universalPrint } from '../utils/print';
 import AIAssistedInput from './AIAssistedInput';
@@ -119,10 +119,13 @@ export default function ModulKokurikuler() {
     makanSehat: false
   });
 
+  const [jalurKokurikuler, setJalurKokurikuler] = useState('Pembelajaran Kolaboratif Lintas Disiplin Ilmu');
+
   const [kemitraan, setKemitraan] = useState({
     satuanPendidikan: false,
     keluarga: false,
-    masyarakat: false
+    masyarakat: false,
+    media: false
   });
 
   const [activeAsesmenTab, setActiveAsesmenTab] = useState('formatif');
@@ -176,7 +179,7 @@ export default function ModulKokurikuler() {
     const classes = phaseClassMap[eduLevel]?.classes[firstPhase] || [];
     const firstClass = classes[0]?.id || '';
 
-    const subjects = subjectsByLevel[eduLevel] || [];
+    const subjects = getSubjectsForLevelAndPhase(eduLevel, firstPhase);
     const firstSubject = subjects[0]?.id || '';
     
     const topics = topicsBySubject[firstSubject] || topicsBySubject['default'];
@@ -192,6 +195,10 @@ export default function ModulKokurikuler() {
   useEffect(() => {
     const classes = phaseClassMap[eduLevel]?.classes[fase] || [];
     setKelas(classes[0]?.id || '');
+    const subjects = getSubjectsForLevelAndPhase(eduLevel, fase);
+    if (subjects.length > 0 && !subjects.some(s => s.id === mapel)) {
+      setMapel(subjects[0].id);
+    }
   }, [fase, eduLevel]);
 
   useEffect(() => {
@@ -220,7 +227,7 @@ export default function ModulKokurikuler() {
     if (profile) {
       setNamaGuru(profile.displayName || '');
       setNipGuru(profile.nip || '');
-      setEduLevel(profile.jenjang?.toLowerCase() || 'sd');
+      setEduLevel(normalizeJenjang(profile.jenjang));
       setNamaSekolah(profile.namaSekolah || '');
       setKepalaSekolah(profile.kepalaSekolah || '');
       setNipKepalaSekolah(profile.nipKepalaSekolah || '');
@@ -243,27 +250,39 @@ export default function ModulKokurikuler() {
     try {
       const ai = new GoogleGenAI({});
       
-      const subjectLabel = subjectsByLevel[eduLevel]?.find(s => s.id === mapel)?.label || mapel;
+      const subjectLabel = getSubjectsForLevelAndPhase(eduLevel, fase).find(s => s.id === mapel)?.label || subjectsByLevel[eduLevel]?.find(s => s.id === mapel)?.label || mapel;
       const faseLabel = phaseClassMap[eduLevel]?.phases.find(p => p.id === fase)?.label || fase;
       const kelasLabel = phaseClassMap[eduLevel]?.classes[fase]?.find(c => c.id === kelas)?.label || kelas;
       const jenjangLabel = educationLevels.find(l => l.id === eduLevel)?.label || eduLevel;
 
       let lampiranInstructions = '';
       if (generateCover && isPremium) {
-        lampiranInstructions += `\nM. LAMPIRAN - COVER MODUL KOKURIKULER (Buat format cover modul kokurikuler yang menarik meliputi: Judul Modul, Tema Kegiatan, Sasaran Kelas/Fase, Tahun Pelajaran, Nama Penyusun, dan Nama Sekolah).`;
+        lampiranInstructions += `\nM. LAMPIRAN - COVER MODUL KOKURIKULER (Buat format cover modul kokurikuler yang menarik meliputi: Judul Modul, Jalur/Bentuk Kokurikuler, Tema Kegiatan, Sasaran Kelas/Fase, Tahun Pelajaran, Nama Penyusun, dan Nama Sekolah).`;
       }
       if (generateRubrik && isPremium) {
-        lampiranInstructions += `\nN. LAMPIRAN - RUBRIK PENILAIAN DESKRIPTIF (Buat tabel rubrik penilaian dengan 3 tingkatan/level pencapaian: Mulai Berkembang, Berkembang, Sangat Berkembang. Berikan deskripsi indikator pencapaian konkret yang mendalam untuk setiap dimensi profil kelulusan yang diperkuat).`;
+        lampiranInstructions += `\nN. LAMPIRAN - RUBRIK PENILAIAN DESKRIPTIF (Buat tabel rubrik penilaian dengan 3 tingkatan/level pencapaian: Mulai Berkembang, Berkembang, Sangat Berkembang. Berikan deskripsi indikator pencapaian konkret yang mendalam untuk setiap dimensi profil lulusan yang diperkuat).`;
       }
       if (generateRancanganSesi && isPremium) {
-        lampiranInstructions += `\nO. LAMPIRAN - RANCANGAN ALUR SESI PERTEMUAN (Buat tabel rancangan sesi secara sistematis sebanyak ${jumlahPertemuan || 4} pertemuan, dengan total alokasi waktu ${alokasiJP || '16'} JP. Setiap sesi dijabarkan alur kegiatannya, alokasi waktu per sesi, aktivitas spesifik, serta sarana prasarana yang diperlukan).`;
+        lampiranInstructions += `\nO. LAMPIRAN - RANCANGAN ALUR SESI PERTEMUAN (Buat tabel rancangan sesi secara sistematis sebanyak ${jumlahPertemuan || 4} pertemuan, dengan total alokasi waktu ${alokasiJP || '16'} JP. Setiap sesi dijabarkan alur kegiatannya, alokasi waktu per sesi, aktivitas spesifik murid, serta sarana prasarana yang diperlukan).`;
       }
 
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const kemitraanLabels: Record<string, string> = {
+        satuanPendidikan: 'Satuan Pendidikan',
+        keluarga: 'Keluarga / Orang Tua',
+        masyarakat: 'Masyarakat / Dunia Usaha & Komunitas',
+        media: 'Media / Ekosistem Digital'
+      };
+      const kemitraanTerpilih = Object.entries(kemitraan)
+        .filter(([_, v]) => v)
+        .map(([k]) => kemitraanLabels[k] || k)
+        .join(', ');
 
-Buatkan Modul Kokurikuler yang komprehensif berdasarkan data berikut. Ikuti format dan struktur sesuai dengan Panduan Kokurikuler 2025 terbaru dari Kemendikbudristek (seperti yang tercantum dalam panduan resmi). Pastikan semua bagian terisi secara otomatis dan komprehensif sesuai dengan kriteria pilihan pengunjung.
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
+${formatPerangkat === 'kemenag' ? `\n${KEMENAG_PANCA_CINTA_PROMPT}\n` : ''}
+Buatkan Modul Kokurikuler yang komprehensif dan mutakhir sesuai **Permendikdasmen No. 13 Tahun 2025**, **Panduan Kokurikuler 2025 Kemendikdasmen**, **Permendikdasmen No. 10 Tahun 2025 (8 Dimensi Profil Lulusan)**, dan **Permendikdasmen No. 6 Tahun 2026 (Budaya Sekolah Aman dan Nyaman)**. Pastikan semua bagian terisi secara lengkap, operasional, dan sesuai pilihan pengguna.
 
-Data pengunjung:
+Data pengguna:
+Bentuk / Jalur Pelaksanaan Kokurikuler: ${jalurKokurikuler}
 Tema: ${tema}
 Subtema: ${subtema}
 Dimensi Profil Lulusan: ${Object.entries(dimensiProfil).filter(([_, v]) => v).map(([k]) => k).join(', ')}
@@ -275,7 +294,7 @@ Praktik Pedagogis: ${praktik}
 Kondisi Lingkungan: ${lingkungan}
 Pemanfaatan Digital: ${pemanfaatanDigital}
 Gerakan 7 KAIH: ${Object.entries(gerakan7Kaih).filter(([_, v]) => v).map(([k]) => k).join(', ')}
-NTahap Perkembangan: ${faseLabel} (${kelasLabel})
+Tahap Perkembangan: ${faseLabel} (${kelasLabel})
 Tahun Ajaran: ${tahunAjaran}
 Mata Pelajaran Utama: ${mapelNames[mapel as keyof typeof mapelNames] || mapel}
 Lintas Disiplin Ilmu: ${lintasDisiplin}
@@ -285,46 +304,46 @@ Kepala Sekolah: ${kepalaSekolah}
 ${jenisNipKepalaSekolah} Kepala Sekolah: ${nipKepalaSekolah}
 Guru Pengampu: ${namaGuru}
 ${jenisNipGuru} Guru: ${nipGuru}
-Tahun Ajaran: ${tahunAjaran}
-${hasInklusi ? `Terdapat Anak Inklusi: Ya, berjumlah ${jumlahInklusi} siswa. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk anak inklusi.` : ''}
-Kemitraan: ${Object.entries(kemitraan).filter(([_, v]) => v).map(([k]) => k).join(', ')}
+${hasInklusi ? `Terdapat Murid Berkebutuhan Khusus (Inklusi): Ya, berjumlah ${jumlahInklusi} murid. Pastikan hasil menyediakan adaptasi atau modifikasi aksesibel untuk murid inklusi.` : ''}
+Kemitraan (Catur Pusat Pendidikan): ${kemitraanTerpilih || 'Satuan Pendidikan, Keluarga, Masyarakat, Media'}
 Asesmen Formatif: ${Object.entries(teknikFormatif).filter(([_, v]) => v).map(([k]) => k).join(', ')}
 Asesmen Sumatif: ${teknikSumatif}
 ${alokasiJP ? `Alokasi Waktu: ${alokasiJP}` : ''}
 ${jumlahPertemuan ? `Jumlah Pertemuan: ${jumlahPertemuan}` : ''}
 
 ${remixText ? `INSTRUKSI REMIX:
-Gunakan teks referensi berikut sebagai dasar utama pembuatan Modul Kokurikuler. Remix dan kembangkan konten ini agar sesuai dengan kurikulum merdeka dan target audiens di atas:
+Gunakan teks referensi berikut sebagai dasar utama pembuatan Modul Kokurikuler. Remix dan kembangkan konten ini agar sesuai dengan standar Kemendikdasmen 2025–2026 dan target murid di atas:
 ---
 ${remixText}
 ---` : ''}
 
-Konteks Kurikulum Merdeka & Pedagogi (SANGAT PENTING):
+Konteks Kurikulum & Pedagogi Pembelajaran Mendalam (SANGAT PENTING):
 1. Taksonomi/Pendekatan Kognitif: ${kerangkaTaksonomi === 'bloom' ? 'Taksonomi Bloom' : 'Taksonomi SOLO'} pada level: ${levelTaksonomi}.
-   - Seimbangkan LOTS (C1-C2) dan HOTS (C4-C6) sesuai target jika menggunakan Bloom.
+   - Jika Bloom: seimbangkan LOTS dan HOTS sesuai target tanpa menuliskan kode "C1/C2/dst." secara eksplisit.
+   - Jika SOLO: rancang progresivitas dari pemahaman dasar menuju relasional dan abstrak diperluas sesuai tahap perkembangan murid.
    - Integrasikan Dimensi Pengetahuan: Faktual, Konseptual, Prosedural, dan Metakognitif.
-   - PENTING: JANGAN tampilkan label "C1", "C2", dll. secara eksplisit pada hasil akhir, cukup terapkan dalam kata kerja operasional dan aktivitas.
-2. Tujuan Pembelajaran: Rumuskan tujuan pembelajaran secara otomatis berdasarkan pilihan pengunjung. JANGAN mencantumkan label (ABCD) pada hasil akhir.
+2. Tujuan Pembelajaran: Rumuskan tujuan pembelajaran secara operasional dan berpusat pada murid. JANGAN mencantumkan label (ABCD) pada hasil akhir.
 
-Struktur Modul Kokurikuler 2025 harus mencakup bagian-bagian berikut secara berurutan:
-A. IDENTITAS (Nama Satuan Pendidikan, Jenjang, Kelas/Fase, Semester, Tahun Ajaran, Bentuk Kokurikuler, Tema Kegiatan, Alokasi Waktu, Mata Pelajaran Terintegrasi, Lokasi Kegiatan)
+Struktur Modul Kokurikuler 2025–2026 harus mencakup bagian-bagian berikut secara berurutan:
+A. IDENTITAS (Nama Satuan Pendidikan, Jenjang, Kelas/Fase, Semester, Tahun Ajaran, Bentuk/Jalur Kokurikuler: ${jalurKokurikuler}, Tema Kegiatan, Alokasi Waktu, Mata Pelajaran Terintegrasi, Lokasi Kegiatan)
 B. ANALISIS SATUAN PENDIDIKAN (Kebutuhan Belajar Murid, Sumber Daya yang Dimiliki, Kondisi Kontekstual & Sosial, Rasional Pemilihan Dimensi Profil Lulusan)
 C. DIMENSI PROFIL LULUSAN YANG DIPERKUAT (Tabel: No, Dimensi, Alasan Pemilihan Dimensi)
 D. TUJUAN PEMBELAJARAN
-E. RANGKAIAN KEGIATAN (Tabel: No, Kegiatan, JP)
-F. PRAKTIK PEDAGOGIS (Model, Strategi, Pendekatan, Berkesadaran, Bermakna, Menggembirakan)
-G. LINGKUNGAN BELAJAR (Fisik, Sosial, Psikologis, Akademik)
-H. KEMITRAAN PEMBELAJARAN (Tabel: Mitra, Pihak yang Terlibat, Peran)
+E. RANGKAIAN KEGIATAN (Tabel: No, Tahap Pengalaman Belajar [Memahami/Mengaplikasikan/Merefleksikan], Kegiatan Murid & Guru, JP)
+F. PRAKTIK PEDAGOGIS (Model, Strategi, Pendekatan, Prinsip Pembelajaran Mendalam: Berkesadaran, Bermakna, Menggembirakan)
+G. LINGKUNGAN BELAJAR AMAN & NYAMAN (Fisik, Sosial, Psikologis, Akademik sesuai Permendikdasmen No. 6 Tahun 2026)
+H. KEMITRAAN PEMBELAJARAN — CATUR PUSAT PENDIDIKAN (Tabel: Pilar Catur Pusat [Satuan Pendidikan / Keluarga / Masyarakat / Media], Pihak yang Terlibat, Peran Konkret)
 I. PEMANFAATAN TEKNOLOGI DIGITAL
-J. ASESMEN (Jenis Asesmen Formatif, Contoh Format Anekdotal, Contoh Format Jurnal Harian, Jenis Asesmen Sumatif, Pelaporan Rapor)
-K. LKPD JURNAL HARIAN & INSTRUMEN REFLEKSI (Lembar Kerja Peserta Didik, Jurnal Harian, Target Kebiasaan, Refleksi Mingguan, Lembar Rencana Aksi, Lembar Sesi Bercerita, Lembar Catatan Outbond, Refleksi Akhir Semester, Kesepakatan Aksi Nyata)
-L. INSTRUMEN REFLEKSI GURU (Refleksi Umum Kegiatan, Refleksi Berdasarkan Prinsip Pembelajaran, Refleksi Perkembangan Dimensi Profil Lulusan, Evaluasi Kelengkapan Jurnal Harian, Rekomendasi untuk Semester Mendatang)
+J. ASESMEN (Jenis Asesmen Formatif, Contoh Format Anekdotal, Contoh Format Jurnal Harian Murid, Jenis Asesmen Sumatif, Pelaporan Rapor Kokurikuler)
+K. LKM (LEMBAR KERJA MURID) JURNAL HARIAN & INSTRUMEN REFLEKSI (Lembar Kerja Murid, Jurnal Harian, Target Kebiasaan, Refleksi Mingguan, Lembar Rencana Aksi, Lembar Sesi Bercerita, Refleksi Akhir Semester, Kesepakatan Aksi Nyata)
+L. INSTRUMEN REFLEKSI GURU (Refleksi Umum Kegiatan, Refleksi Berdasarkan Prinsip Pembelajaran Mendalam, Refleksi Perkembangan 8 Dimensi Profil Lulusan, Evaluasi Kelengkapan Jurnal Harian Murid, Rekomendasi untuk Semester Mendatang)
 ${lampiranInstructions}
 
 ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
-1. JANGAN SEKALI-KALI MEMUAT singkatan "P5" atau istilah "Proyek Penguatan Profil Pelajar Pancasila" maupun "Projek Penguatan Profil Pelajar Pancasila" pada seluruh bagian dokumen. Semua istilah tersebut WAJIB diganti dengan "Kokurikuler", "Kegiatan Kokurikuler", atau "Modul Kokurikuler".
-2. Tuliskan teks dalam bahasa Indonesia yang baku, formal, bebas typo, dan informatif.
-3. Gunakan format Markdown yang rapi dan profesional. Buat tabel menggunakan sintaks Markdown.`;
+1. JANGAN SEKALI-KALI MEMUAT singkatan "P5", istilah "P7", atau "Proyek/Projek Penguatan Profil Pelajar Pancasila" pada seluruh bagian dokumen. Semua istilah tersebut WAJIB diganti dengan "Kokurikuler", "Kegiatan Kokurikuler", atau "Modul Kokurikuler".
+2. WAJIB gunakan istilah "Murid" di seluruh isi modul, tabel, lembar kerja, dan rubrik. DILARANG memakai istilah "siswa" atau "peserta didik".
+3. Tuliskan teks dalam bahasa Indonesia yang baku, formal, bebas typo, dan informatif.
+4. Gunakan format Markdown yang rapi dan profesional. Buat tabel menggunakan sintaks Markdown.`;
 
       const response = await ai.models.generateContent({
         model: selectedModel,
@@ -367,13 +386,13 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
               onClick={() => setFormatPerangkat('standar')}
               className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'standar' ? 'bg-white text-blue-700 shadow-md transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
             >
-              Standar
+              Standar Kemendikdasmen
             </button>
             <button
               onClick={() => setFormatPerangkat('kemenag')}
               className={`flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ${formatPerangkat === 'kemenag' ? 'bg-blue-50 text-blue-700 shadow-md border border-blue-200 transform scale-[1.02]' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
             >
-              Kemenag
+              Kemenag Berbasis Cinta (Panca Cinta)
             </button>
           </div>
 
@@ -462,7 +481,7 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                   <div className="mt-4">
                     <label className="block text-xs font-medium text-gray-600 mb-1">Mata Pelajaran</label>
                     <select value={mapel} onChange={e => setMapel(e.target.value)} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all">
-                      {subjectsByLevel[eduLevel]?.map(sub => (
+                      {getSubjectsForLevelAndPhase(eduLevel, fase).map(sub => (
                         <option key={sub.id} value={sub.id}>{sub.label}</option>
                       ))}
                     </select>
@@ -498,17 +517,30 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                       />
                     )}
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Tingkatan Kognitif (Taksonomi Bloom)</label>
-                    <select value={levelTaksonomi} onChange={e => setLevelTaksonomi(e.target.value)} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all">
-                      <option value="C1: Mengingat (Remembering)">C1: Mengingat (Remembering)</option>
-                      <option value="C2: Memahami (Understanding)">C2: Memahami (Understanding)</option>
-                      <option value="C3: Menerapkan (Applying)">C3: Menerapkan (Applying)</option>
-                      <option value="C4: Menganalisis (Analyzing)">C4: Menganalisis (Analyzing)</option>
-                      <option value="C5: Mengevaluasi (Evaluating)">C5: Mengevaluasi (Evaluating)</option>
-                      <option value="C6: Menciptakan (Creating)">C6: Menciptakan (Creating)</option>
-                      <option value="Campuran (Sesuai Kurikulum Merdeka)">Campuran (Sesuai Kurikulum Merdeka)</option>
-                    </select>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Kerangka Taksonomi</label>
+                      <select
+                        value={kerangkaTaksonomi}
+                        onChange={e => {
+                          const next = e.target.value;
+                          setKerangkaTaksonomi(next);
+                          setLevelTaksonomi(next === 'solo' ? TAKSONOMI_SOLO[3] : TAKSONOMI_BLOOM[6]);
+                        }}
+                        className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all"
+                      >
+                        <option value="bloom">Taksonomi Bloom Revisi</option>
+                        <option value="solo">Taksonomi SOLO (Pembelajaran Mendalam)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Tingkatan Kognitif</label>
+                      <select value={levelTaksonomi} onChange={e => setLevelTaksonomi(e.target.value)} className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all">
+                        {(kerangkaTaksonomi === 'solo' ? TAKSONOMI_SOLO : TAKSONOMI_BLOOM).map(lvl => (
+                          <option key={lvl} value={lvl}>{lvl}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   <div className="space-y-3">
@@ -519,17 +551,17 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                         onChange={(e) => setHasInklusi(e.target.checked)}
                         className="w-4 h-4 rounded border-gray-300 text-amber-500 focus:ring-amber-500 focus:ring-offset-white bg-white"
                       />
-                      <span className="text-sm font-medium text-gray-700">Terdapat Anak Inklusi</span>
+                      <span className="text-sm font-medium text-gray-700">Terdapat Murid Berkebutuhan Khusus (Inklusi)</span>
                     </label>
                     
                     {hasInklusi && (
                       <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">Jumlah Siswa Inklusi</label>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Jumlah Murid Inklusi</label>
                         <input 
                           type="number"
                           min="1"
                           className="w-full bg-white border border-gray-300 rounded-xl p-3 text-black text-sm focus:border-amber-500 transition-all"
-                          placeholder="Masukkan jumlah siswa inklusi..."
+                          placeholder="Masukkan jumlah murid inklusi..."
                           value={jumlahInklusi}
                           onChange={(e) => setJumlahInklusi(e.target.value)}
                         />
@@ -560,6 +592,20 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
             {expandedSections['konten'] && (
               <div className="p-6 pt-0 border-t border-gray-100">
                 <div className="space-y-4">
+                  {/* Bentuk / Jalur Pelaksanaan Kokurikuler (Permendikdasmen 13/2025) */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Bentuk / Jalur Pelaksanaan Kokurikuler (Permendikdasmen 13/2025)</label>
+                    <select
+                      value={jalurKokurikuler}
+                      onChange={(e) => setJalurKokurikuler(e.target.value)}
+                      className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-black focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                    >
+                      <option value="Pembelajaran Kolaboratif Lintas Disiplin Ilmu">1. Pembelajaran Kolaboratif Lintas Disiplin Ilmu</option>
+                      <option value="Gerakan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH)">2. Gerakan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH)</option>
+                      <option value="Cara / Inovasi Lainnya oleh Satuan Pendidikan">3. Cara / Inovasi Lainnya oleh Satuan Pendidikan</option>
+                    </select>
+                  </div>
+
                   {/* Tema */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">Pilih tema</label>
@@ -734,9 +780,9 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                     </select>
                   </div>
 
-                  {/* Kemitraan Pembelajaran */}
+                  {/* Kemitraan Pembelajaran (Catur Pusat Pendidikan) */}
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-3">Kemitraan Pembelajaran</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-3">Kemitraan Pembelajaran (Catur Pusat Pendidikan)</label>
                     <div className="flex flex-wrap gap-6">
                       <label className="flex items-center gap-3 cursor-pointer group">
                         <div className="relative flex items-center justify-center">
@@ -778,6 +824,20 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                           <CheckCircle className="absolute w-3.5 h-3.5 text-black opacity-0 peer-checked:opacity-100 transition-opacity" />
                         </div>
                         <span className="text-gray-700 group-hover:text-black transition-colors">Masyarakat</span>
+                      </label>
+
+                      <label className="flex items-center gap-3 cursor-pointer group">
+                        <div className="relative flex items-center justify-center">
+                          <input 
+                            type="checkbox" 
+                            checked={kemitraan.media}
+                            onChange={() => handleKemitraanChange('media')}
+                            className="peer sr-only" 
+                          />
+                          <div className="w-5 h-5 border-2 border-slate-500 rounded bg-white peer-checked:bg-blue-500 peer-checked:border-blue-500 transition-all"></div>
+                          <CheckCircle className="absolute w-3.5 h-3.5 text-black opacity-0 peer-checked:opacity-100 transition-opacity" />
+                        </div>
+                        <span className="text-gray-700 group-hover:text-black transition-colors">Media / Ekosistem Digital</span>
                       </label>
                     </div>
                   </div>
@@ -963,7 +1023,7 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                                   <div>Catatan Guru</div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4 text-sm text-gray-700">
-                                  <div className="italic">[Nama Siswa]</div>
+                                  <div className="italic">[Nama Murid]</div>
                                   <div className="italic">[Guru mencatat observasi spesifik di sini...]</div>
                                 </div>
                               </div>
@@ -982,7 +1042,7 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                                   <div>Catatan Guru</div>
                                 </div>
                                 <div className="grid grid-cols-3 gap-4 text-sm text-gray-700">
-                                  <div className="italic">[Nama Siswa]</div>
+                                  <div className="italic">[Nama Murid]</div>
                                   <div className="italic">[Daftar periksa yang dibuat AI akan muncul di sini]</div>
                                   <div className="italic">[Catatan tambahan guru...]</div>
                                 </div>

@@ -5,20 +5,16 @@ import { GoogleGenAI } from '../lib/genai';
 import { Loader2, Printer, Calculator, Settings, FileText, Save , Trash2 } from 'lucide-react';
 import PrintSupportModal from './PrintSupportModal';
 import { useAuth } from '../AuthContext';
-import { getWatermarkHtml, universalPrint, getSignatureHtml } from '../utils/print';
+import { getWatermarkHtml, universalPrint } from '../utils/print';
 import AIAssistedInput from './AIAssistedInput';
 import DOMPurify from 'dompurify';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import LogoUploader from './LogoUploader';
+import { INDONESIA_PROVINCES, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 
 const ai = new GoogleGenAI({});
 
-const PROVINSI_LIST = [
-  'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur', 'Banten',
-  'Bali', 'Sumatera Utara', 'Sumatera Barat', 'Riau', 'Kepulauan Riau', 'Sumatera Selatan',
-  'Kalimantan Barat', 'Kalimantan Tengah', 'Kalimantan Selatan', 'Kalimantan Timur',
-  'Sulawesi Selatan', 'Sulawesi Utara', 'Papua', 'Lainnya'
-];
+const PROVINSI_LIST = INDONESIA_PROVINCES;
 
 export default function AnalisisHariEfektif() {
   const { profile } = useAuth();
@@ -82,10 +78,10 @@ export default function AnalisisHariEfektif() {
     setError(null);
 
     try {
-      const prompt = `Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
 
 Buatlah Analisis Hari Efektif (Rincian Minggu Efektif) untuk tahun ajaran ${formData.tahunAjaran} Semester ${formData.semester} jenjang ${formData.jenjang} di Provinsi ${formData.provinsi}.
-Gunakan sumber yang kredibel dari Dinas Pendidikan Provinsi terkait atau pedoman Kemendikbudristek terbaru untuk tahun 2026.
+Gunakan sumber yang kredibel dari Dinas Pendidikan Provinsi ${formData.provinsi} dan pedoman Kemendikdasmen terbaru (termasuk MPLS Permendikdasmen No. 12/2026, TKA Permendikdasmen No. 9/2025, dan struktur JP Permendikdasmen No. 13/2025). WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik").
 
 Buat dalam format HTML lengkap yang siap dicetak (A4).
 Gunakan styling CSS inline yang rapi, profesional, dan mudah dibaca.
@@ -133,7 +129,6 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
       universalPrint(`
         ${useLogo && logoUrl ? `<div style="text-align: center; margin-bottom: 20px;"><img src="${logoUrl}" style="height: 80px; width: auto;" alt="Logo"/></div>` : ''}
             ${printContent}
-            ${getSignatureHtml(profile)}
             ${getWatermarkHtml(profile?.role)}
       `, 'Print Analisis Hari Efektif');
     }
@@ -188,6 +183,7 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
                   <option value="SMP">SMP</option>
                   <option value="SMA">SMA</option>
                   <option value="SMK">SMK</option>
+                  <option value="SLB">SLB</option>
                 </select>
               </div>
 

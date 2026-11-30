@@ -11,15 +11,11 @@ import AIAssistedInput from './AIAssistedInput';
 import DOMPurify from 'dompurify';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import LogoUploader from './LogoUploader';
+import { INDONESIA_PROVINCES, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 
 const ai = new GoogleGenAI({});
 
-const PROVINSI_LIST = [
-  'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur', 'Banten',
-  'Bali', 'Sumatera Utara', 'Sumatera Barat', 'Riau', 'Kepulauan Riau', 'Sumatera Selatan',
-  'Kalimantan Barat', 'Kalimantan Tengah', 'Kalimantan Selatan', 'Kalimantan Timur',
-  'Sulawesi Selatan', 'Sulawesi Utara', 'Papua', 'Lainnya'
-];
+const PROVINSI_LIST = INDONESIA_PROVINCES;
 
 export default function KalenderPendidikan() {
   const { profile } = useAuth();
@@ -85,21 +81,25 @@ ${uploadedFile.extractedText}
 `
         : '';
 
-      const prompt = `${attachmentTextBlock}Pastikan dokumen ini disusun sesuai standar terbaru Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi (Kemendikbudristek) serta Kementerian Agama (Kemenag) Republik Indonesia, mengikuti panduan Kurikulum Merdeka yang mengikat.
+      const [thAwalRaw, thAkhirRaw] = (formData.tahunAjaran || '2026/2027').split('/');
+      const thAwal = (thAwalRaw || '2026').trim();
+      const thAkhir = (thAkhirRaw || String(Number(thAwal) + 1 || 2027)).trim();
+
+      const prompt = `${attachmentTextBlock}${KEMENDIKDASMEN_STANDARD_HEADER}
 
 Buatlah Kalender Pendidikan resmi untuk tahun ajaran ${formData.tahunAjaran} jenjang ${formData.jenjang} di Provinsi ${formData.provinsi}.
-Gunakan sumber yang kredibel dari Dinas Pendidikan Provinsi terkait atau pedoman Kemendikbudristek terbaru untuk tahun 2026.
+Gunakan sumber yang kredibel dari Dinas Pendidikan Provinsi ${formData.provinsi} dan pedoman Kemendikdasmen terbaru (termasuk jadwal MPLS sesuai Permendikdasmen No. 12 Tahun 2026, jadwal Tes Kemampuan Akademik / TKA sesuai Permendikdasmen No. 9 Tahun 2025, libur nasional/keagamaan, dan jadwal penerimaan rapor murid).
 ${uploadedFile ? '\nPerhatikan dokumen referensi yang dilampirkan sebagai acuan utama untuk menyesuaikan tanggal, agenda, dan struktur kalender pendidikan.' : ''}
 
 Buat dalam format HTML lengkap yang siap dicetak (A4).
-Gunakan styling CSS inline yang rapi, profesional, dan mudah dibaca.
+Gunakan styling CSS inline yang rapi, profesional, dan mudah dibaca. WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik").
 
 Struktur Dokumen HTML:
 1. Kop Surat/Judul: "KALENDER PENDIDIKAN TAHUN AJARAN ${formData.tahunAjaran}"
 2. Sub Judul: "Jenjang ${formData.jenjang} - Provinsi ${formData.provinsi}"
 3. Nama Sekolah: "${formData.namaSekolah || '...........................'}"
-4. Tabel Kalender per Bulan (Juli 2026 s.d. Juni 2027):
-   - Buat tabel ringkas yang menampilkan bulan, jumlah hari efektif, dan keterangan kegiatan penting (Hari Libur Nasional, Perkiraan Ujian, Pembagian Rapor, Libur Semester).
+4. Tabel Kalender per Bulan (Juli ${thAwal} s.d. Juni ${thAkhir}):
+   - Buat tabel ringkas yang menampilkan bulan, jumlah hari efektif, dan keterangan kegiatan penting (MPLS Permendikdasmen 12/2026, Hari Libur Nasional, Perkiraan STS/SAS/TKA, Kegiatan Kokurikuler, Pembagian Rapor Murid, Libur Semester).
 5. Keterangan/Legenda di bawah tabel.
 
 PENTING: JANGAN buat atau tambahkan bagian kolom tanda tangan (Mengetahui Kepala Sekolah dsb), karena sistem sudah menambahkannya secara otomatis di bagian bawah.
@@ -204,6 +204,7 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
                   <option value="SMP">SMP</option>
                   <option value="SMA">SMA</option>
                   <option value="SMK">SMK</option>
+                  <option value="SLB">SLB</option>
                 </select>
               </div>
 
