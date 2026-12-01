@@ -3,8 +3,19 @@ import { BookOpen, Calendar, ArrowRight, ChevronLeft, ChevronRight, Sparkles, Gl
 
 const extractCoverImage = (content: string): string | null => {
   if (!content) return null;
-  const match = content.match(/!\[.*?\]\((https?:\/\/[^\s\)]+)\)/);
+  const match = content.match(/!\[.*?\]\(((?:https?:\/\/|\/api\/)[^\s\)]+)\)/);
   return match ? match[1] : null;
+};
+
+const resolveBlogCoverUrl = (post: { slug?: string; content?: string }): string | null => {
+  const raw = extractCoverImage(post?.content || '');
+  if (raw && !raw.includes('pollinations.ai')) {
+    return raw;
+  }
+  if (post?.slug) {
+    return `/api/blog/public/cover/${encodeURIComponent(post.slug)}`;
+  }
+  return raw;
 };
 
 const getCategoryInfo = (title: string, content: string) => {
@@ -93,7 +104,7 @@ export default function Blog() {
               {posts.map((post) => {
                 const postContent = post?.content || '';
                 const postTitle = post?.title || '';
-                const coverImg = extractCoverImage(postContent);
+                const coverImg = resolveBlogCoverUrl(post);
                 const category = getCategoryInfo(postTitle, postContent);
                 const IconComponent = category.icon;
                 const cleanSnippet = postContent
@@ -110,24 +121,25 @@ export default function Blog() {
                     className="group bg-white rounded-3xl border border-gray-100 shadow-sm hover:shadow-xl hover:border-blue-200 transition-all duration-300 flex flex-col h-full overflow-hidden"
                   >
                     {/* Card Cover Banner: Rasio 16:9 Proporsional Sesuai Card */}
-                    <div className="w-full aspect-[16/9] relative overflow-hidden bg-slate-100">
+                    <div className="w-full aspect-[16/9] relative overflow-hidden bg-[#FAF6EE]">
                       {coverImg && !failedImages[post.id] ? (
                         <img 
                           src={coverImg} 
                           alt={post.title} 
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           loading="lazy"
                           onError={() => setFailedImages(prev => ({ ...prev, [post.id]: true }))}
                         />
                       ) : (
-                        <div className={`w-full h-full bg-gradient-to-tr ${category.gradient} flex flex-col items-center justify-center p-6 text-white text-center relative overflow-hidden`}>
-                          <div className="absolute inset-0 bg-white/10 backdrop-blur-[2px]"></div>
-                          <div className="absolute inset-0 opacity-15" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '16px 16px' }}></div>
+                        <div className="w-full h-full bg-[#FAF6EE] flex flex-col items-center justify-center p-6 text-slate-800 text-center relative overflow-hidden border-b border-gray-200">
+                          <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-blue-600/10 pointer-events-none" />
+                          <div className="absolute -left-6 -bottom-6 w-28 h-28 rounded-2xl rotate-12 bg-[#E87A64]/15 pointer-events-none" />
                           <div className="relative z-10 flex flex-col items-center">
-                            <div className="p-3 bg-white/20 rounded-2xl mb-2 backdrop-blur-md shadow-sm">
-                              <IconComponent size={24} className="text-white drop-shadow" />
+                            <div className="p-3 bg-blue-600 text-white rounded-xl mb-2.5 shadow-sm">
+                              <IconComponent size={22} />
                             </div>
-                            <span className="font-bold text-sm md:text-base line-clamp-2 px-4 drop-shadow text-white/95">
+                            <span className="font-bold text-sm md:text-base line-clamp-2 px-4 text-slate-900">
                               {post.title}
                             </span>
                           </div>

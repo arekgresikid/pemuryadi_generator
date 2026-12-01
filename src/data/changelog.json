@@ -1,8 +1,20 @@
 [
   {
-    "version": "5.6.0",
+    "version": "5.7.0",
     "date": "1 Desember 2026",
     "badge": "Terbaru",
+    "icon": "Sparkles",
+    "commits": [
+      "Cover Blog Editorial Flat Vector Otomatis (Artikel Terbit & Mendatang): Menambahkan route proxy publik ter-cache Cloudflare Edge (/api/blog/public/cover/:slug) dengan gaya ilustrasi editorial flat vector (ivory, biru kobalt, koral lembut, bebas teks acak) yang otomatis menyesuaikan judul seluruh artikel terbit di D1, serta menambahkan tombol Sisipkan Cover Editorial AI + pratinjau langsung di tab Upload dan Edit Panel Admin Blog serta skrip blog otomatis.",
+      "Perapian Games Center (Standar Card & Border Website): Menghilangkan tampilan gradasi ungu, ikon pelangi, dan badge mini berulang di GamesHub.tsx, menggantinya dengan kartu bersih standar website (bg-white, border-gray-200, aksen aktif blue-600) yang seragam dengan Sidebar dan Dashboard.",
+      "Upgrade Penuh Adventure Journey Tanpa AI Slop: Menghadirkan mode Dual Peta (Jelajah Nusantara 7 gugus kepulauan lengkap termasuk Maluku + kotak eksplorasi daerah kustom & Jelajah Dunia), pemilih jenjang SD/SMP/SMA, Misi Kuis Pilihan Ganda 3 soal interaktif dengan pembahasan & efek suara, Mode Tebak Lokasi di Peta untuk proyektor kelas, Paspor Penjelajah (stempel & XP), serta Cetak Lembar Eksplorasi Murid.",
+      "Rombak Worksheet Menjadi Lembar Kerja Murid (LKM) / Worksheet Bergaya Majalah Edukasi & Taksonomi Operasional: Memperbarui nama menjadi 'Lembar Kerja Murid (LKM) / Worksheet', merombak Kerangka Taksonomi Bloom (C1–C6) dan SOLO (Uni-struktural hingga Abstrak Diperluas) menjadi multi-select operasional yang sinkron otomatis dengan Tingkat Kesulitan dan CP resmi per fase, serta menambahkan preset layout Majalah Edukasi Bergambar (Banner Header, Tujuan Pembelajaran bernomor + Ilustrasi Utama, Teks Bacaan utuh, Grid Soal terkelompok A/B/C, mode ilustrasi Hemat Tinta / 1 Utama / Majalah Penuh, dan Tabel Rubrik Penilaian otomatis total skor 100) lengkap dengan Cetak PDF berwarna dan Unduh Word (.docx)."
+    ]
+  },
+  {
+    "version": "5.6.0",
+    "date": "1 Desember 2026",
+    "badge": null,
     "icon": "Sparkles",
     "commits": [
       "Perbaikan Evaluasi Mutu (8 Wizard Lengkap) & Pembersihan Laporan Kegiatan: Memperbaiki bug crash referensi variabel pada 6 wizard Evaluasi Mutu (Adiwiyata, SRA, SSK, Rapor Pendidikan, ISO 9001:2015, dan SPMI), mengaktifkan seluruh tombol Simpan Data (penyimpanan lokal browser), Cetak/Save PDF, dan Save Word (.docx), serta membersihkan teks default dan kota tanda tangan dinamis di Laporan Kegiatan.",

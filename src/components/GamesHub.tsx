@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Gamepad2, Search, Grid, Brain, Link2, FileEdit, Shuffle, Printer, Play, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Gamepad2, Search, Grid, Brain, Link2, FileEdit, Shuffle, Volume2, VolumeX } from 'lucide-react';
 import WordSearch from './WordSearch';
 import CrosswordGenerator from './CrosswordGenerator';
 import MemoryMatrix from './MemoryMatrix';
@@ -11,51 +11,39 @@ import { setGameAudioMuted, isGameAudioMuted, gameAudio } from '../lib/gameAudio
 const GAME_CATALOG = [
   {
     id: 'puzzle',
-    name: 'Cari Kata (Word Search)',
-    desc: 'Grid huruf interaktif & lembar cetak pencarian kata otomatis.',
+    name: 'Cari Kata',
+    shortDesc: 'Grid pencarian huruf interaktif',
     icon: Search,
-    color: 'from-blue-500 to-cyan-500',
-    badges: ['Live Play', 'Siap Cetak', 'AI'],
   },
   {
     id: 'crossword',
-    name: 'Teka-Teki Silang (TTS)',
-    desc: 'Mainkan TTS langsung di layar atau cetak soal + kunci jawaban.',
+    name: 'Teka-Teki Silang',
+    shortDesc: 'TTS layar kelas & lembar cetak',
     icon: Grid,
-    color: 'from-indigo-500 to-purple-500',
-    badges: ['Live Play', 'Siap Cetak', 'AI'],
   },
   {
     id: 'memory-matrix',
     name: 'Memory Matrix',
-    desc: 'Latih daya ingat konsep materi dengan kartu bolak-balik & cetak.',
+    shortDesc: 'Kartu pasangan daya ingat',
     icon: Brain,
-    color: 'from-emerald-500 to-teal-500',
-    badges: ['Live Play', 'Siap Cetak', 'AI'],
   },
   {
     id: 'matching-pairs',
     name: 'Matching Pairs',
-    desc: 'Cocokkan istilah & definisi di layar atau cetak lembar menjodohkan.',
+    shortDesc: 'Jodohkan istilah & definisi',
     icon: Link2,
-    color: 'from-amber-500 to-orange-500',
-    badges: ['Live Play', 'Siap Cetak', 'AI'],
   },
   {
     id: 'fill-blanks',
     name: 'Fill in the Blanks',
-    desc: 'Lengkapi kalimat rumpang interaktif & cetak lembar latihan siswa.',
+    shortDesc: 'Lengkapi kalimat rumpang murid',
     icon: FileEdit,
-    color: 'from-rose-500 to-pink-500',
-    badges: ['Live Play', 'Siap Cetak', 'AI'],
   },
   {
     id: 'unscramble-letters',
     name: 'Unscramble Letters',
-    desc: 'Susun huruf acak menjadi istilah kunci materi + lembar cetak.',
+    shortDesc: 'Susun huruf acak jadi istilah',
     icon: Shuffle,
-    color: 'from-violet-500 to-fuchsia-500',
-    badges: ['Live Play', 'Siap Cetak', 'AI'],
   },
 ];
 
@@ -84,17 +72,17 @@ export default function GamesHub() {
 
   return (
     <div className="flex flex-col h-full bg-gray-50 text-gray-900">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 px-6 py-4 shrink-0">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-xl flex items-center justify-center text-white shadow-md">
-              <Gamepad2 size={24} />
+      {/* Header Standar Website */}
+      <div className="bg-white border-b border-gray-200 px-6 py-5 shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-5">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 bg-blue-50 border border-blue-200 rounded-xl flex items-center justify-center text-blue-600 shrink-0">
+              <Gamepad2 size={20} />
             </div>
             <div>
-              <h1 className="text-xl font-extrabold text-gray-900 tracking-tight">Games Center Dual-Mode</h1>
-              <p className="text-xs sm:text-sm text-indigo-600 font-medium">
-                Mainkan langsung di kelas atau cetak lembar aktivitas + kunci jawaban
+              <h1 className="text-xl font-bold text-gray-900 tracking-tight">Games Center</h1>
+              <p className="text-xs sm:text-sm text-gray-500">
+                Main langsung di proyektor kelas, cetak lembar aktivitas murid &amp; kunci jawaban, atau susun soal otomatis dengan AI.
               </p>
             </div>
           </div>
@@ -102,18 +90,18 @@ export default function GamesHub() {
           <button
             type="button"
             onClick={toggleMute}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-2 transition-all ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition-colors ${
               muted
-                ? 'bg-gray-100 border-gray-300 text-gray-600 hover:bg-gray-200'
-                : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                ? 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100/70'
             }`}
           >
-            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
             <span>{muted ? 'Efek Suara: Mati' : 'Efek Suara: Aktif'}</span>
           </button>
         </div>
 
-        {/* Visual Game Cards Hub */}
+        {/* Kartu Navigasi Game — Standar Card & Border Website */}
         <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {GAME_CATALOG.map(game => {
             const Icon = game.icon;
@@ -123,30 +111,26 @@ export default function GamesHub() {
                 key={game.id}
                 type="button"
                 onClick={() => handleSelectGame(game.id)}
-                className={`text-left p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 ${
+                className={`text-left p-3 rounded-xl border transition-colors flex items-start gap-2.5 ${
                   active
-                    ? 'bg-indigo-50/90 border-indigo-500 ring-2 ring-indigo-500/30 shadow-md -translate-y-0.5'
-                    : 'bg-white border-gray-200 hover:border-indigo-300 hover:bg-slate-50'
+                    ? 'bg-blue-50 border-blue-600 text-blue-700 shadow-sm'
+                    : 'bg-white border-gray-200 text-gray-800 hover:border-blue-300 hover:bg-gray-50/70'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${game.color} text-white flex items-center justify-center shrink-0 shadow-sm`}>
-                    <Icon size={16} />
-                  </div>
-                  <span className={`text-xs font-bold leading-tight ${active ? 'text-indigo-950' : 'text-gray-800'}`}>
-                    {game.name}
-                  </span>
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                    active ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'
+                  }`}
+                >
+                  <Icon size={15} />
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">
-                    <Play size={8} /> Play
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[9px] font-bold">
-                    <Printer size={8} /> Cetak
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[9px] font-bold">
-                    <Sparkles size={8} /> AI
-                  </span>
+                <div className="min-w-0">
+                  <div className={`text-xs font-bold leading-snug truncate ${active ? 'text-blue-700' : 'text-gray-900'}`}>
+                    {game.name}
+                  </div>
+                  <div className="text-[11px] text-gray-500 leading-tight mt-0.5 line-clamp-1">
+                    {game.shortDesc}
+                  </div>
                 </div>
               </button>
             );
@@ -154,7 +138,7 @@ export default function GamesHub() {
         </div>
       </div>
 
-      {/* Active Game Area */}
+      {/* Area Permainan Aktif */}
       <div className="flex-1 overflow-auto p-4 md:p-6">
         <div className="max-w-7xl mx-auto">
           {selectedGame === 'puzzle' && <WordSearch />}

@@ -1484,6 +1484,92 @@ app.get('/blog/public', async (c) => {
   }
 });
 
+app.get('/blog/public/cover/:slug', async (c) => {
+  const slug = c.req.param('slug');
+  if (!slug) return c.json({ error: 'Slug is required' }, 400);
+
+  const cache = (caches as any)?.default;
+  const cacheKey = new Request(c.req.url, { method: 'GET' });
+  if (cache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Abaikan error cache pada lingkungan lokal
+    }
+  }
+
+  const db = c.env.DB;
+  try {
+    const sixHoursAgo = Date.now() - (6 * 60 * 60 * 1000);
+    const post = await db.prepare(
+      `SELECT id, title, slug
+       FROM blog_posts
+       WHERE slug = ? AND (status = 'published' OR (status = 'pending' AND uploaded_at < ?))`
+    ).bind(slug, sixHoursAgo).first();
+
+    if (!post || !post.title) {
+      return c.json({ error: 'Post not found' }, 404);
+    }
+
+    const variant = c.req.query('v') || '1';
+    const seedInput = `${slug}:${variant}`;
+    let hash = 2166136261;
+    for (let i = 0; i < seedInput.length; i++) {
+      hash ^= seedInput.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const seed = (Math.abs(hash) % 999999) + 1;
+
+    const cleanTitle = String(post.title)
+      .replace(/[^\p{L}\p{N}\s,.-]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const coverPrompt = `Editorial illustration representing the education topic: ${cleanTitle}. Modern editorial flat vector illustration for education magazine, clean geometric shapes, warm ivory background with cobalt blue and soft coral accents, Indonesian classroom context, balanced 16:9 composition, crisp edges, strictly no text, no letters, no numbers, no watermark.`;
+    const encodedPrompt = encodeURIComponent(coverPrompt);
+    const apiKey = (c.env as any).POLLINATIONS_API_KEY || (c.env as any).VITE_POLLINATIONS_API_KEY || '';
+
+    let imgRes = await fetch(
+      `https://gen.pollinations.ai/image/${encodedPrompt}?model=flux&width=1200&height=675&seed=${seed}&nologo=true`,
+      { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} }
+    );
+
+    if (!imgRes.ok && imgRes.status >= 500) {
+      imgRes = await fetch(
+        `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=675&seed=${seed}&nologo=true`,
+        { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} }
+      );
+    }
+
+    if (!imgRes.ok) {
+      return c.json({ error: 'Failed to generate blog cover' }, 502);
+    }
+
+    const buffer = await imgRes.arrayBuffer();
+    const contentType = imgRes.headers.get('Content-Type') || 'image/jpeg';
+    const response = new Response(buffer, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': 'public, max-age=2592000, s-maxage=2592000',
+      },
+    });
+
+    if (cache) {
+      try {
+        c.executionCtx?.waitUntil(cache.put(cacheKey, response.clone()));
+      } catch {
+        // Abaikan error cache write pada lingkungan lokal
+      }
+    }
+
+    return response;
+  } catch (e) {
+    return c.json({ error: 'Failed to fetch blog cover' }, 500);
+  }
+});
+
 app.get('/blog/public/:slug', async (c) => {
   const db = c.env.DB;
   const slug = c.req.param('slug');

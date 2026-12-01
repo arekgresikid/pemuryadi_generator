@@ -30,12 +30,13 @@ async function generateBlog() {
   const sessionId = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
   const prompt = `[Request ID: ${sessionId}]
-Anda adalah seorang pakar pendidikan dan teknologi pendidikan (EdTech) yang sangat kreatif yang menulis untuk blog Digen.id. 
-Tugas Anda adalah menulis sebuah artikel blog yang sangat mendalam dan komprehensif (minimal 800 hingga 1000 kata) dalam bahasa Indonesia tentang topik yang relevan dengan dunia pendidikan modern.
-Pilih secara mandiri topik yang spesifik, misalnya pemanfaatan AI untuk guru, metode pembelajaran kreatif, psikologi siswa, mengatasi kelelahan mengajar, dll.
-Penting: Berikan sudut pandang, pendekatan, dan gaya bahasa yang segar dan benar-benar unik. Pastikan judul yang Anda buat sangat menarik, clickbait yang edukatif, dan tidak pernah digunakan sebelumnya.
+Anda adalah seorang pakar pendidikan dan teknologi pendidikan (EdTech) yang menulis untuk blog Digen.id. 
+Tugas Anda adalah menulis sebuah artikel blog yang mendalam dan komprehensif (minimal 800 hingga 1000 kata) dalam bahasa Indonesia tentang topik yang relevan dengan dunia pendidikan modern dan Kurikulum Merdeka Kemendikdasmen 2025-2026.
+Pilih secara mandiri topik yang spesifik, misalnya pemanfaatan AI untuk guru, metode pembelajaran mendalam, psikologi murid, mengatasi kelelahan mengajar, atau strategi asesmen formatif.
+WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik").
+Penting: Berikan sudut pandang, pendekatan, dan gaya bahasa yang segar dan benar-benar unik. Pastikan judul yang Anda buat menarik, edukatif, dan tidak pernah digunakan sebelumnya.
 
-Artikel harus seo friendly dan pastikan menggunakan format Markdown.
+Artikel harus SEO friendly dan pastikan menggunakan format Markdown.
 Berikan sebuah judul utama H1 (# Judul) di baris pertama.
 Sertakan subjudul (H2) dan poin-poin (bullet points) untuk memudahkan pembacaan.`;
 
@@ -91,18 +92,30 @@ Sertakan subjudul (H2) dan poin-poin (bullet points) untuk memudahkan pembacaan.
 
     // Ambil judul untuk dijadikan nama file (dari baris pertama jika ada #)
     let slug = `artikel-ai-${Date.now()}`;
+    let extractedTitle = 'Artikel Pendidikan Digen.id';
     const lines = content.split('\n');
     const titleLine = lines.find(line => line.trim().startsWith('# '));
     if (titleLine) {
-      const title = titleLine.replace('# ', '').trim();
-      slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      extractedTitle = titleLine.replace(/^#\s*/, '').trim();
+      slug = extractedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    }
+
+    // Sisipkan tautan cover editorial otomatis berbasis slug
+    let finalContent = content;
+    if (!finalContent.includes('![')) {
+      const coverMarkdown = `\n\n![${extractedTitle}](/api/blog/public/cover/${encodeURIComponent(slug)})\n\n`;
+      if (titleLine) {
+        finalContent = finalContent.replace(titleLine, titleLine + coverMarkdown);
+      } else {
+        finalContent = `# ${extractedTitle}${coverMarkdown}${finalContent}`;
+      }
     }
 
     const dateStr = new Date().toISOString().split('T')[0];
     const filename = `${dateStr}-${slug}.md`;
     const filePath = path.join(blogDir, filename);
 
-    fs.writeFileSync(filePath, content, 'utf8');
+    fs.writeFileSync(filePath, finalContent, 'utf8');
     console.log(`✅ Berhasil menulis dan menyimpan artikel: ${filePath}`);
   } catch (error) {
     console.error("❌ Terjadi kesalahan saat memanggil AI:", error);

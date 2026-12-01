@@ -469,7 +469,7 @@ export default function App() {
         { id: 'strategic-advisor', icon: <Target size={16} />, label: 'Penasihat Strategis', premiumOnly: true }
       ]
     },
-    { id: 'worksheet', icon: <FileText size={20} />, label: 'Worksheet' },
+    { id: 'worksheet', icon: <FileText size={20} />, label: 'LKM / Worksheet' },
     { id: 'blog', icon: <BookOpen size={20} />, label: 'Blog' },
     { id: 'barcode-generator', icon: <QrCode size={20} />, label: 'Generator Barcode' },
     { 

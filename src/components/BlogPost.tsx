@@ -5,8 +5,19 @@ import { ArrowLeft, Calendar, User, ArrowRight } from 'lucide-react';
 
 const extractCoverImage = (content: string): string | null => {
   if (!content) return null;
-  const match = content.match(/!\[.*?\]\((https?:\/\/[^\s\)]+)\)/);
+  const match = content.match(/!\[.*?\]\(((?:https?:\/\/|\/api\/)[^\s\)]+)\)/);
   return match ? match[1] : null;
+};
+
+const resolveBlogCoverUrl = (post: { slug?: string; content?: string }): string | null => {
+  const raw = extractCoverImage(post?.content || '');
+  if (raw && !raw.includes('pollinations.ai')) {
+    return raw;
+  }
+  if (post?.slug) {
+    return `/api/blog/public/cover/${encodeURIComponent(post.slug)}`;
+  }
+  return raw;
 };
 
 export default function BlogPost({ slug }: { slug: string }) {
@@ -88,30 +99,31 @@ export default function BlogPost({ slug }: { slug: string }) {
 
         {/* Cover Thumbnail Artikel */}
         {(() => {
-          const postContent = post?.content || '';
-          const postTitle = post?.title || '';
-          const coverImg = extractCoverImage(postContent);
+          const coverImg = resolveBlogCoverUrl(post);
           if (coverImg && !imgFailed) {
             return (
-              <div className="w-full aspect-[16/9] sm:h-80 md:h-96 rounded-3xl overflow-hidden mb-10 shadow-sm border border-gray-100 relative group">
+              <div className="w-full aspect-[16/9] sm:h-80 md:h-96 rounded-2xl overflow-hidden mb-10 shadow-sm border border-gray-200 bg-[#FAF6EE] relative group">
                 <img 
                   src={coverImg} 
                   alt={post.title} 
-                  className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-500"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
                   onError={() => setImgFailed(true)}
                 />
               </div>
             );
           }
           return (
-            <div className="w-full h-48 sm:h-64 rounded-3xl bg-gradient-to-tr from-blue-600 via-indigo-500 to-purple-600 shadow-inner flex items-center justify-center mb-10 overflow-hidden relative">
-              <div className="absolute inset-0 bg-white/10 backdrop-blur-sm mix-blend-overlay"></div>
-              <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '24px 24px' }}></div>
-              <div className="relative z-10 flex flex-col items-center justify-center text-white/90">
-                <svg className="w-20 h-20 mb-4 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                </svg>
-                <span className="font-bold text-xl md:text-3xl text-center px-6 leading-snug drop-shadow-md opacity-90 line-clamp-3">
+            <div className="w-full h-48 sm:h-64 rounded-2xl bg-[#FAF6EE] border border-gray-200 flex items-center justify-center mb-10 overflow-hidden relative">
+              <div className="absolute -right-12 -top-12 w-52 h-52 rounded-full bg-blue-600/10 pointer-events-none" />
+              <div className="absolute -left-10 -bottom-10 w-40 h-40 rounded-2xl rotate-12 bg-[#E87A64]/15 pointer-events-none" />
+              <div className="relative z-10 flex flex-col items-center justify-center text-slate-900">
+                <div className="w-14 h-14 rounded-xl bg-blue-600 text-white flex items-center justify-center mb-3 shadow-sm">
+                  <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                  </svg>
+                </div>
+                <span className="font-bold text-xl md:text-2xl text-center px-6 leading-snug line-clamp-3">
                   {post.title}
                 </span>
               </div>
@@ -123,8 +135,8 @@ export default function BlogPost({ slug }: { slug: string }) {
           <ReactMarkdown remarkPlugins={[remarkGfm]}>
             {(post?.content || '')
               .replace(/^\s*#\s+[^\n]*\n?/, '')
-              .replace(/!\[.*?\]\(https?:\/\/[^\s\)]+\)\n?/, (match: string, offset: number) => {
-                return offset < 50 ? '' : match;
+              .replace(/!\[.*?\]\((?:https?:\/\/|\/api\/)[^\s\)]+\)\n?/, (match: string, offset: number) => {
+                return offset < 80 ? '' : match;
               })}
           </ReactMarkdown>
         </div>

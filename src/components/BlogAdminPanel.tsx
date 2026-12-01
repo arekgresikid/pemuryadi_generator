@@ -7,12 +7,26 @@ import { GoogleGenAI } from '../lib/genai';
 
 const ai = new GoogleGenAI({});
 
+const EDITORIAL_COVER_STYLE_PROMPT =
+  'Modern editorial flat vector illustration for education magazine, clean geometric shapes, warm ivory background with cobalt blue and soft coral accents, Indonesian classroom context, balanced 16:9 composition, crisp edges, strictly no text, no letters, no numbers, no watermark.';
+
+const buildSlugFromTitle = (title: string) =>
+  title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+
+const buildEditorialCoverPrompt = (title: string) => {
+  const cleanTitle = title.replace(/[^\p{L}\p{N}\s,.-]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return `Editorial illustration representing the education topic: ${cleanTitle}. ${EDITORIAL_COVER_STYLE_PROMPT}`;
+};
+
 export default function BlogAdminPanel() {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadContent, setUploadContent] = useState('');
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  const [isPreviewingCover, setIsPreviewingCover] = useState(false);
+  const [coverVariant, setCoverVariant] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<'list' | 'upload' | 'edit'>('list');
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -29,27 +43,66 @@ export default function BlogAdminPanel() {
   const sampleTopics = [
     'Cara Menggunakan AI untuk Personalisasi Pembelajaran Kurikulum Merdeka',
     'Mengatasi Kelelahan Mengajar (Teacher Burnout) di Era Digital',
-    'Panduan Praktis Membuat LKPD Interaktif dan Menyenangkan bagi Siswa',
-    'Integrasi Assessment Formatif Berbasis AI dalam Kegiatan Mengajar Harian',
+    'Panduan Praktis Membuat Lembar Kerja Murid (LKM) Interaktif dan Menyenangkan',
+    'Integrasi Asesmen Formatif Berbasis AI dalam Kegiatan Mengajar Harian',
     'Tips Efektif Manajemen Kelas dan Disiplin Positif untuk Pendidik',
-    'Strategi Mengembangkan Modul Ajar Deep Learning Tanpa Stress'
+    'Strategi Mengembangkan Modul Ajar Deep Learning Tanpa Stres'
   ];
+
+  const handleInsertEditorialCover = async (variantOverride?: number) => {
+    const trimmed = uploadTitle.trim();
+    if (!trimmed) {
+      toast.error('Masukkan Judul Artikel terlebih dahulu!');
+      return;
+    }
+    const nextVariant = variantOverride ?? coverVariant;
+    const slug = buildSlugFromTitle(trimmed);
+    const coverUrl = `/api/blog/public/cover/${encodeURIComponent(slug)}${nextVariant > 1 ? `?v=${nextVariant}` : ''}`;
+    const imgTag = `![${trimmed}](${coverUrl})\n\n`;
+
+    setUploadContent(prev => {
+      const cleaned = prev
+        .replace(/!\[.*?\]\(https?:\/\/(?:image|gen)\.pollinations\.ai\/[^\)]+\)\n*/g, '')
+        .replace(/!\[.*?\]\(\/api\/blog\/public\/cover\/[^\)]+\)\n*/g, '');
+      return imgTag + cleaned.trimStart();
+    });
+
+    setIsPreviewingCover(true);
+    try {
+      const encoded = encodeURIComponent(buildEditorialCoverPrompt(trimmed));
+      const seed = (slug.split('').reduce((a, ch) => ((a * 31 + ch.charCodeAt(0)) | 0), 7) + nextVariant * 97) & 0x7fffffff;
+      const res = await fetch(`/api/generate-image?prompt=${encoded}&model=flux&seed=${(seed % 999999) + 1}`);
+      if (res.ok) {
+        const blob = await res.blob();
+        setCoverPreviewUrl(prevUrl => {
+          if (prevUrl) URL.revokeObjectURL(prevUrl);
+          return URL.createObjectURL(blob);
+        });
+      }
+      toast.success('Cover editorial AI berhasil disisipkan ke artikel!');
+    } catch {
+      toast.success('Tautan cover editorial otomatis disisipkan (akan ter-render saat artikel tayang).');
+    } finally {
+      setIsPreviewingCover(false);
+    }
+  };
 
   const handleGenerateAiArticle = async () => {
     const topicToUse = aiTopic.trim() || sampleTopics[Math.floor(Math.random() * sampleTopics.length)];
     setIsGeneratingAi(true);
     const toastId = toast.loading('Sedang menulis artikel blog berkualitas dengan AI...');
     try {
-      const prompt = `Anda adalah seorang pakar pendidikan dan teknologi pendidikan (EdTech) yang sangat kreatif yang menulis untuk blog Digen.id (Pemuryadi Generator).
-Tugas Anda adalah menulis sebuah artikel blog yang sangat mendalam dan komprehensif (minimal 800 hingga 1000 kata) dalam bahasa Indonesia tentang topik berikut:
+      const prompt = `Anda adalah seorang pakar pendidikan dan teknologi pendidikan (EdTech) yang menulis untuk blog Digen.id (Pemuryadi Generator).
+Tugas Anda adalah menulis sebuah artikel blog yang mendalam dan komprehensif (minimal 800 hingga 1000 kata) dalam bahasa Indonesia tentang topik berikut:
 "${topicToUse}"
 
 Ketentuan Penulisan:
 1. Artikel harus SEO friendly dan menggunakan format Markdown murni.
 2. Baris pertama HARUS berupa H1 (# Judul Artikel Utama) yang menarik dan profesional.
 3. Gunakan subjudul H2 (##) dan H3 (###), serta poin-poin (bullet points) agar nyaman dibaca.
-4. Gaya bahasa hangat, inspiratif, edukatif, dan praktis bagi guru/pendidik di Indonesia.
-5. Akhiri dengan kesimpulan yang memberdayakan pendidik.`;
+4. WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik").
+5. Gaya bahasa hangat, inspiratif, edukatif, dan praktis bagi guru/pendidik di Indonesia.
+6. Akhiri dengan kesimpulan yang memberdayakan pendidik.`;
 
       const res = await ai.models.generateContent({
         model: 'openai',
@@ -65,10 +118,8 @@ Ketentuan Penulisan:
       const lines = generatedText.split('\n');
       const titleLine = lines.find(line => line.trim().startsWith('# '));
       const extractedTitle = titleLine ? titleLine.replace(/^#\s*/, '').trim() : topicToUse;
-
-      // Generate image prompt based on title
-      const imagePrompt = encodeURIComponent(`${extractedTitle}, modern educational vector illustration, warm vibrant soft pastel colors, clean minimal flat art style, Indonesian classroom context, high quality 16:9 banner`);
-      const coverMarkdown = `\n\n![${extractedTitle}](https://image.pollinations.ai/prompt/${imagePrompt}?width=1200&height=675&nologo=true)\n\n`;
+      const slug = buildSlugFromTitle(extractedTitle);
+      const coverMarkdown = `\n\n![${extractedTitle}](/api/blog/public/cover/${encodeURIComponent(slug)})\n\n`;
 
       let finalContent = generatedText;
       if (!finalContent.includes('![')) {
@@ -81,7 +132,8 @@ Ketentuan Penulisan:
 
       setUploadTitle(extractedTitle);
       setUploadContent(finalContent);
-      toast.success('Artikel AI berhasil dibuat! Silakan tinjau dan unggah.', { id: toastId });
+      setCoverVariant(1);
+      toast.success('Artikel AI & cover editorial berhasil disiapkan! Silakan tinjau dan unggah.', { id: toastId });
     } catch (e: any) {
       console.error('Failed to generate AI blog:', e);
       toast.error(`Gagal membuat artikel AI: ${e?.message || 'Error'}`, { id: toastId });
@@ -493,29 +545,39 @@ Ketentuan Penulisan:
               />
           </div>
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
               <label className="block text-sm font-bold text-gray-700">Konten Markdown</label>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!uploadTitle.trim()) {
-                    toast.error('Masukkan Judul Artikel terlebih dahulu!');
-                    return;
-                  }
-                  const imgPrompt = encodeURIComponent(`${uploadTitle.trim()}, modern educational vector illustration, warm pastel colors, clean flat minimal art, Indonesian school`);
-                  const imgTag = `![${uploadTitle.trim()}](https://gen.pollinations.ai/image/${imgPrompt}?model=flux&width=1200&height=630&nologo=true)\n\n`;
-                  setUploadContent(prev => {
-                    const cleaned = prev.replace(/!\[.*?\]\(https?:\/\/gen\.pollinations\.ai\/.*?\)\n*/g, '');
-                    return imgTag + cleaned;
-                  });
-                  toast.success('✨ Gambar cover AI berhasil disisipkan ke artikel!');
-                }}
-                className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg text-xs flex items-center gap-1 transition-colors border border-blue-200"
-              >
-                <Sparkles size={13} />
-                Sisipkan Cover AI
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isPreviewingCover}
+                  onClick={() => handleInsertEditorialCover(coverVariant)}
+                  className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg text-xs flex items-center gap-1 transition-colors border border-blue-200 disabled:opacity-50"
+                >
+                  <Sparkles size={13} />
+                  {isPreviewingCover ? 'Memuat Pratinjau...' : 'Sisipkan Cover Editorial AI'}
+                </button>
+                {coverPreviewUrl && (
+                  <button
+                    type="button"
+                    disabled={isPreviewingCover}
+                    onClick={() => {
+                      const nextV = coverVariant + 1;
+                      setCoverVariant(nextV);
+                      handleInsertEditorialCover(nextV);
+                    }}
+                    className="px-2.5 py-1 bg-white hover:bg-gray-50 text-gray-700 font-semibold rounded-lg text-xs flex items-center gap-1 transition-colors border border-gray-200 disabled:opacity-50"
+                  >
+                    <RefreshCw size={12} /> Ganti Variasi
+                  </button>
+                )}
+              </div>
             </div>
+            {coverPreviewUrl && (
+              <div className="mb-3 rounded-xl overflow-hidden border border-gray-200 bg-[#FAF6EE] max-w-md">
+                <img src={coverPreviewUrl} alt="Pratinjau Cover Editorial" className="w-full aspect-[16/9] object-cover" />
+              </div>
+            )}
             <textarea 
               value={uploadContent}
               onChange={(e) => setUploadContent(e.target.value)}
@@ -567,7 +629,37 @@ Ketentuan Penulisan:
             />
           </div>
           <div>
-            <label className="block text-sm font-bold text-gray-700 mb-1">Konten Markdown</label>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <label className="block text-sm font-bold text-gray-700">Konten Markdown</label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isPreviewingCover}
+                  onClick={() => handleInsertEditorialCover(coverVariant)}
+                  className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg text-xs flex items-center gap-1 transition-colors border border-blue-200 disabled:opacity-50"
+                >
+                  <Sparkles size={13} />
+                  {isPreviewingCover ? 'Memuat Pratinjau...' : 'Sisipkan Cover Editorial AI'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isPreviewingCover}
+                  onClick={() => {
+                    const nextV = coverVariant + 1;
+                    setCoverVariant(nextV);
+                    handleInsertEditorialCover(nextV);
+                  }}
+                  className="px-2.5 py-1 bg-white hover:bg-gray-50 text-gray-700 font-semibold rounded-lg text-xs flex items-center gap-1 transition-colors border border-gray-200 disabled:opacity-50"
+                >
+                  <RefreshCw size={12} /> Ganti Variasi
+                </button>
+              </div>
+            </div>
+            {coverPreviewUrl && (
+              <div className="mb-3 rounded-xl overflow-hidden border border-gray-200 bg-[#FAF6EE] max-w-md">
+                <img src={coverPreviewUrl} alt="Pratinjau Cover Editorial" className="w-full aspect-[16/9] object-cover" />
+              </div>
+            )}
             <textarea 
               value={uploadContent}
               onChange={(e) => setUploadContent(e.target.value)}

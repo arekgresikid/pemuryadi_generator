@@ -1,27 +1,51 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Globe, MapPin, Info, Coins, Landmark, Compass, ChevronRight, Map as MapIcon, Sparkles, X, Brain, Target, MessageCircle, Loader2, Users } from 'lucide-react';
+import {
+  Globe,
+  MapPin,
+  Coins,
+  Landmark,
+  Compass,
+  ChevronRight,
+  X,
+  Target,
+  Loader2,
+  CheckCircle2,
+  XCircle,
+  Printer,
+  Award,
+  Volume2,
+  VolumeX,
+  Search,
+  HelpCircle,
+  RotateCcw,
+} from 'lucide-react';
 import { GoogleGenAI } from '../lib/genai';
 import {
   ComposableMap,
   Geographies,
   Geography,
   Marker,
-  ZoomableGroup
-} from "react-simple-maps";
+  ZoomableGroup,
+} from 'react-simple-maps';
+import { useAuth } from '../AuthContext';
+import { universalPrint, getWatermarkHtml } from '../utils/print';
+import { gameAudio, isGameAudioMuted, setGameAudioMuted } from '../lib/gameAudio';
+import toast from 'react-hot-toast';
+
+interface PinDetails {
+  adatBudaya?: string;
+  senjataTradisional?: string;
+  makananKhas?: string;
+  pakaian?: string;
+  bahasa?: string;
+  kearifanLokal?: string;
+}
 
 interface Pin {
   name: string;
   characteristic: string;
   coordinates: [number, number]; // [longitude, latitude]
-  details?: {
-    adatBudaya?: string;
-    senjataTradisional?: string;
-    makananKhas?: string;
-    pakaian?: string;
-    bahasa?: string;
-    kearifanLokal?: string;
-  };
+  details?: PinDetails;
 }
 
 interface CountryData {
@@ -31,437 +55,469 @@ interface CountryData {
   center: [number, number];
   zoom: number;
   pins: Pin[];
-  islands?: Pin[]; // Special for Indonesia
-  deepInfo?: string;
+  islands?: Pin[];
 }
 
-const geoUrl = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
+interface QuizQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+interface PassportState {
+  stamps: string[]; // key: `${country}::${pinName}`
+  xp: number;
+}
+
+const PASSPORT_STORAGE_KEY = 'digen_adventure_passport_v1';
+const geoUrl = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
 
 const WORLD_DATA: Record<string, Record<string, CountryData>> = {
-  'Asia': {
-    'Indonesia': {
+  Asia: {
+    Indonesia: {
       currency: 'Rupiah (IDR)',
-      characteristic: 'Negara Kepulauan Terbesar di Dunia dengan kekayaan budaya dan alam yang luar biasa.',
+      characteristic: 'Negara kepulauan terbesar di dunia dengan 38 provinsi dan kekayaan budaya Nusantara yang beragam.',
       flag: '🇮🇩',
       center: [118, -2],
-      zoom: 5,
+      zoom: 4.8,
       pins: [],
       islands: [
-        { 
-          name: 'Sumatera', 
-          characteristic: 'Gajah Sumatera, Danau Toba, dan Rendang.', 
+        {
+          name: 'Sumatera',
+          characteristic: 'Gajah Sumatera, Danau Toba, dan warisan budaya Melayu, Aceh, Batak, serta Minangkabau.',
           coordinates: [101.69, -0.58],
           details: {
-            adatBudaya: 'Budaya Melayu, Minangkabau (Matrilineal), Batak.',
-            senjataTradisional: 'Rencong (Aceh), Keris (Melayu), Pedang Jenawi.',
-            makananKhas: 'Rendang, Pempek, Mie Aceh, Arsik.',
-            pakaian: 'Ulos, Aesan Gede, Baju Kurung.',
-            bahasa: 'Bahasa Melayu, Batak, Minang, Lampung.',
-            kearifanLokal: 'Sistem irigasi tradisional, hukum adat yang kuat.'
-          }
+            adatBudaya: 'Budaya Melayu, Minangkabau (matrilineal), Batak (Dalihan Na Tolu), dan Tari Saman Aceh.',
+            senjataTradisional: 'Rencong (Aceh), Keris Melayu, Piso Surit.',
+            makananKhas: 'Rendang, Pempek Palembang, Mie Aceh, Arsik.',
+            pakaian: 'Ulos, Bundo Kanduang, Aesan Gede, Baju Kurung.',
+            bahasa: 'Bahasa Melayu, Batak, Minangkabau, Aceh, Lampung.',
+            kearifanLokal: 'Lubuk Larangan (pelestarian ikan sungai) dan musyawarah adat nagari.',
+          },
         },
-        { 
-          name: 'Jawa', 
-          characteristic: 'Candi Borobudur, Gunung Bromo, dan pusat pemerintahan.', 
-          coordinates: [110.10, -7.61],
+        {
+          name: 'Jawa',
+          characteristic: 'Candi Borobudur, Gunung Bromo, pusat sejarah kerajaan Nusantara, dan budaya batik.',
+          coordinates: [110.1, -7.61],
           details: {
-            adatBudaya: 'Budaya Jawa, Sunda, Madura. Wayang Kulit, Gamelan.',
-            senjataTradisional: 'Keris, Kujang (Sunda), Clurit (Madura).',
-            makananKhas: 'Gudeg, Sate, Bakso, Nasi Liwet.',
-            pakaian: 'Kebaya, Beskap, Batik.',
-            bahasa: 'Bahasa Jawa, Sunda, Madura.',
-            kearifanLokal: 'Gotong royong, tata krama (unggah-ungguh).'
-          }
+            adatBudaya: 'Budaya Jawa, Sunda, Betawi, dan Madura; Wayang Kulit, Angklung, Gamelan.',
+            senjataTradisional: 'Keris, Kujang (Sunda), Golok (Betawi), Celurit (Madura).',
+            makananKhas: 'Gudeg, Rawon, Soto Betawi, Nasi Liwet, Sate Madura.',
+            pakaian: 'Kebaya, Beskap, Batik, Pangsi.',
+            bahasa: 'Bahasa Jawa, Sunda, Madura, Betawi.',
+            kearifanLokal: 'Gotong royong (sambatan), pranata mangsa, dan tata krama unggah-ungguh.',
+          },
         },
-        { 
-          name: 'Kalimantan', 
-          characteristic: 'Orangutan, Hutan Hujan Tropis, dan Ibu Kota Nusantara.', 
-          coordinates: [114.0, 1.0],
+        {
+          name: 'Kalimantan',
+          characteristic: 'Hutan hujan tropis paru-paru dunia, Sungai Mahakam & Kapuas, Orangutan, dan Ibu Kota Nusantara.',
+          coordinates: [114.5, 0.5],
           details: {
-            adatBudaya: 'Budaya Dayak, Banjar. Upacara Tiwah, Tari Enggang.',
-            senjataTradisional: 'Mandau, Sumpit.',
-            makananKhas: 'Soto Banjar, Ketupat Kandangan.',
-            pakaian: 'King Baba, King Bibinge.',
-            bahasa: 'Bahasa Dayak, Banjar, Kutai.',
-            kearifanLokal: 'Hutan larangan, rumah betang.'
-          }
+            adatBudaya: 'Budaya Dayak, Banjar, dan Kutai; Tari Enggang, Upacara Erau, Pasar Terapung.',
+            senjataTradisional: 'Mandau, Sumpit, Dohong.',
+            makananKhas: 'Soto Banjar, Ketupat Kandangan, Nasi Bekepor, Amplang.',
+            pakaian: 'King Baba, King Bibinge, Baju Baamar Galung Pancar Matahari.',
+            bahasa: 'Bahasa Dayak, Banjar, Kutai, Melayu Pontianak.',
+            kearifanLokal: 'Falsafah Huma Betang, hutan larangan adat, dan pelestarian sungai.',
+          },
         },
-        { 
-          name: 'Sulawesi', 
-          characteristic: 'Taman Nasional Wakatobi dan bentuk pulau yang unik.', 
-          coordinates: [119.5, -2.5],
+        {
+          name: 'Sulawesi',
+          characteristic: 'Pulau berbentuk huruf K, Taman Nasional Wakatobi, dan tradisi pelaut Phinisi.',
+          coordinates: [120.2, -2.2],
           details: {
-            adatBudaya: 'Budaya Bugis, Makassar, Toraja. Rambu Solo.',
-            senjataTradisional: 'Badik.',
-            makananKhas: 'Coto Makassar, Konro, Kapurung.',
-            pakaian: 'Baju Bodo.',
-            bahasa: 'Bahasa Bugis, Makassar, Toraja, Manado.',
-            kearifanLokal: "Filosofi Siri' na Paccé, pelaut ulung."
-          }
+            adatBudaya: 'Budaya Bugis, Makassar, Toraja, Minahasa, Gorontalo; Upacara Rambu Solo.',
+            senjataTradisional: 'Badik, Parang Salawaku Minahasa.',
+            makananKhas: 'Coto Makassar, Konro, Kapurung, Tinutuan (Bubur Manado).',
+            pakaian: 'Baju Bodo, Baju Pokko Toraja.',
+            bahasa: 'Bahasa Bugis, Makassar, Toraja, Minahasa, Kaili.',
+            kearifanLokal: "Filosofi Siri' na Pacce, Mapalus (gotong royong Minahasa), dan pembuatan kapal Phinisi.",
+          },
         },
-        { 
-          name: 'Papua', 
-          characteristic: 'Raja Ampat, Burung Cendrawasih, dan Puncak Jaya.', 
-          coordinates: [138.0, -4.0],
+        {
+          name: 'Bali & Nusa Tenggara',
+          characteristic: 'Pulau Dewata, Taman Nasional Komodo, tenun ikat, dan pesona bahari timur.',
+          coordinates: [118.2, -8.6],
           details: {
-            adatBudaya: 'Budaya Asmat, Dani. Bakar Batu.',
-            senjataTradisional: 'Busur dan Panah, Belati Tulang Kasuari.',
-            makananKhas: 'Papeda, Ikan Kuah Kuning.',
-            pakaian: 'Koteka, Sali.',
-            bahasa: 'Bahasa Dani, Asmat, Biak.',
-            kearifanLokal: 'Penghormatan terhadap alam (Hutan adalah Ibu).'
-          }
+            adatBudaya: 'Budaya Bali (Hindu), Sasak Lombok, Sumbawa, Flores, Sumba; Tari Kecak & Pasola.',
+            senjataTradisional: 'Keris Bali, Sundu, Tulup.',
+            makananKhas: 'Ayam Betutu, Plecing Kangkung, Se\'i Sapi, Jagung Bose.',
+            pakaian: 'Payas Agung, Lambung Sasak, Kain Tenun Ikat NTT.',
+            bahasa: 'Bahasa Bali, Sasak, Sumbawa, Manggarai, Tetun.',
+            kearifanLokal: 'Subak (sistem irigasi sawah warisan UNESCO) dan falsafah Tri Hita Karana.',
+          },
         },
-        { 
-          name: 'Bali & Nusa Tenggara', 
-          characteristic: 'Pulau Dewata, Komodo, dan pantai eksotis.', 
-          coordinates: [118.0, -8.5],
+        {
+          name: 'Maluku',
+          characteristic: 'Kepulauan Rempah legendaris (cengkih & pala), Laut Banda, dan budaya pela gandong.',
+          coordinates: [128.5, -3.2],
           details: {
-            adatBudaya: 'Budaya Bali (Hindu), Sasak, Sumba. Ngaben, Nyepi.',
-            senjataTradisional: 'Keris Bali, Tulup.',
-            makananKhas: 'Ayam Betutu, Babi Guling, Plecing Kangkung.',
-            pakaian: 'Payas Agung, Kain Tenun Ikat.',
-            bahasa: 'Bahasa Bali, Sasak, Sumbawa.',
-            kearifanLokal: 'Subak (Sistem irigasi Bali), Tri Hita Karana.'
-          }
-        }
-      ]
+            adatBudaya: 'Budaya Maluku & Maluku Utara; Tari Cakalele, musik Tifa dan Toto Buang.',
+            senjataTradisional: 'Parang Salawaku, Kalawai (tombak laut).',
+            makananKhas: 'Ikan Kuah Pala Banda, Papeda Maluku, Kohu-kohu, Sambal Colo-colo.',
+            pakaian: 'Baju Cele, Manteren Lamo (Maluku Utara).',
+            bahasa: 'Bahasa Melayu Ambon, Ternate, Tidore, Kei.',
+            kearifanLokal: 'Sasi (larangan adat panen laut/hutan sementara demi keberlanjutan) dan persaudaraan Pela Gandong.',
+          },
+        },
+        {
+          name: 'Papua',
+          characteristic: 'Kepulauan Raja Ampat, Burung Cenderawasih, Pegunungan Jayawijaya, dan keragaman bahasa.',
+          coordinates: [137.8, -4.1],
+          details: {
+            adatBudaya: 'Budaya Asmat, Dani, Biak, Sentani; Ukiran kayu Asmat, Tradisi Bakar Batu, Rumah Honai.',
+            senjataTradisional: 'Busur & Panah, Pisau Belati tulang kasuari.',
+            makananKhas: 'Papeda, Ikan Kuah Kuning, Udang Selingkuh Wamena, Sagu Lempeng.',
+            pakaian: 'Rok Rumbai (Sali), Koteka, Noken (tas rajut warisan UNESCO).',
+            bahasa: 'Bahasa Dani, Asmat, Biak, Sentani, Mee.',
+            kearifanLokal: 'Noken sebagai simbol kemandirian, dan kearifan menjaga hutan sebagai sumber kehidupan.',
+          },
+        },
+      ],
     },
-    'Jepang': {
+    Jepang: {
       currency: 'Yen (JPY)',
-      characteristic: 'Negara Matahari Terbit yang memadukan tradisi kuno dengan teknologi masa depan.',
+      characteristic: 'Negara Matahari Terbit yang memadukan tradisi bersejarah dengan inovasi teknologi modern.',
       flag: '🇯🇵',
       center: [138, 36],
       zoom: 6,
       pins: [
-        { name: 'Tokyo', characteristic: 'Metropolitan terbesar dan pusat teknologi.', coordinates: [139.69, 35.68] },
-        { name: 'Kyoto', characteristic: 'Pusat budaya dengan ribuan kuil bersejarah.', coordinates: [135.76, 35.01] },
-        { name: 'Gunung Fuji', characteristic: 'Ikon nasional dan gunung tertinggi di Jepang.', coordinates: [138.72, 35.36] }
-      ]
+        { name: 'Tokyo', characteristic: 'Metropolitan terbesar dan pusat inovasi teknologi Jepang.', coordinates: [139.69, 35.68] },
+        { name: 'Kyoto', characteristic: 'Pusat budaya klasik dengan ribuan kuil dan tradisi teh.', coordinates: [135.76, 35.01] },
+        { name: 'Gunung Fuji', characteristic: 'Ikon alam dan gunung berapi tertinggi di Jepang.', coordinates: [138.72, 35.36] },
+      ],
     },
     'Arab Saudi': {
       currency: 'Riyal (SAR)',
-      characteristic: "Negara di Semenanjung Arab, pusat agama Islam dengan Ka'bah di Mekkah.",
+      characteristic: "Negara di Semenanjung Arab, pusat peradaban Islam dengan Ka'bah di Mekkah.",
       flag: '🇸🇦',
       center: [45, 24],
       zoom: 4,
       pins: [
-        { name: 'Mekkah', characteristic: "Kota suci umat Islam dan lokasi Ka'bah.", coordinates: [39.82, 21.42] },
+        { name: 'Mekkah', characteristic: "Kota suci umat Islam dan lokasi Masjidil Haram serta Ka'bah.", coordinates: [39.82, 21.42] },
         { name: 'Madinah', characteristic: 'Kota suci kedua dan lokasi Masjid Nabawi.', coordinates: [39.61, 24.46] },
-        { name: 'Riyadh', characteristic: 'Ibu kota dan pusat ekonomi modern.', coordinates: [46.71, 24.71] }
-      ]
+        { name: 'Riyadh', characteristic: 'Ibu kota dan pusat ekonomi modern Semenanjung Arab.', coordinates: [46.71, 24.71] },
+      ],
     },
-    'Tiongkok': {
+    Tiongkok: {
       currency: 'Yuan (CNY)',
-      characteristic: 'Negara dengan populasi terbesar kedua dan sejarah peradaban yang sangat tua.',
+      characteristic: 'Negara dengan sejarah peradaban ribuan tahun dan kemajuan sains serta industri modern.',
       flag: '🇨🇳',
       center: [104, 35],
       zoom: 3,
       pins: [
-        { name: 'Tembok Besar', characteristic: 'Struktur pertahanan kuno terpanjang di dunia.', coordinates: [116.57, 40.43] },
-        { name: 'Beijing', characteristic: 'Ibu kota dan lokasi Kota Terlarang.', coordinates: [116.40, 39.90] },
-        { name: 'Shanghai', characteristic: 'Pusat keuangan dan kota pelabuhan modern.', coordinates: [121.47, 31.23] }
-      ]
+        { name: 'Tembok Besar', characteristic: 'Struktur pertahanan bersejarah terpanjang di dunia.', coordinates: [116.57, 40.43] },
+        { name: 'Beijing', characteristic: 'Ibu kota negara dan lokasi Kota Terlarang.', coordinates: [116.4, 39.9] },
+        { name: 'Shanghai', characteristic: 'Pusat perdagangan dan kota pelabuhan internasional.', coordinates: [121.47, 31.23] },
+      ],
     },
-    'India': {
+    India: {
       currency: 'Rupee (INR)',
-      characteristic: 'Negara dengan keragaman budaya, bahasa, dan ikon arsitektur Taj Mahal.',
+      characteristic: 'Negara dengan keragaman budaya, sejarah ilmu pengetahuan, dan ikon arsitektur Taj Mahal.',
       flag: '🇮🇳',
       center: [78, 22],
       zoom: 4,
       pins: [
-        { name: 'Taj Mahal', characteristic: 'Monumen cinta yang merupakan Situs Warisan Dunia UNESCO.', coordinates: [78.04, 27.17] },
-        { name: 'New Delhi', characteristic: 'Ibu kota negara dengan sejarah yang kaya.', coordinates: [77.20, 28.61] },
-        { name: 'Mumbai', characteristic: 'Pusat industri film Bollywood.', coordinates: [72.87, 19.07] }
-      ]
+        { name: 'Taj Mahal', characteristic: 'Monumen marmer putih Situs Warisan Dunia UNESCO di Agra.', coordinates: [78.04, 27.17] },
+        { name: 'New Delhi', characteristic: 'Ibu kota negara dengan sejarah peradaban panjang.', coordinates: [77.2, 28.61] },
+        { name: 'Mumbai', characteristic: 'Pusat ekonomi dan industri perfilman India.', coordinates: [72.87, 19.07] },
+      ],
     },
     'Korea Selatan': {
       currency: 'Won (KRW)',
-      characteristic: 'Negara dengan perpaduan budaya tradisional dan modernitas K-Pop.',
+      characteristic: 'Perpaduan warisan dinasti Joseon, disiplin pendidikan, dan inovasi industri kreatif global.',
       flag: '🇰🇷',
       center: [127.5, 36],
       zoom: 6,
       pins: [
-        { name: 'Seoul', characteristic: 'Ibu kota metropolitan dengan Istana Gyeongbokgung.', coordinates: [126.97, 37.56] },
-        { name: 'Pulau Jeju', characteristic: 'Pulau vulkanik dengan keindahan alam yang eksotis.', coordinates: [126.53, 33.49] }
-      ]
+        { name: 'Seoul', characteristic: 'Ibu kota dengan Istana Gyeongbokgung dan distrik teknologi.', coordinates: [126.97, 37.56] },
+        { name: 'Pulau Jeju', characteristic: 'Pulau vulkanik warisan alam dunia UNESCO.', coordinates: [126.53, 33.49] },
+      ],
     },
-    'Thailand': {
+    Thailand: {
       currency: 'Baht (THB)',
-      characteristic: 'Negara Gajah Putih yang terkenal dengan kuil emas dan pantai tropis.',
+      characteristic: 'Negara ASEAN terkenal dengan arsitektur kuil, pertanian padi, dan pasar terapung.',
       flag: '🇹🇭',
       center: [100, 15],
       zoom: 5,
       pins: [
-        { name: 'Bangkok', characteristic: 'Kota dengan kuil-kuil megah dan pasar terapung.', coordinates: [100.50, 13.75] },
-        { name: 'Phuket', characteristic: 'Destinasi wisata pantai kelas dunia.', coordinates: [98.39, 7.88] }
-      ]
-    }
+        { name: 'Bangkok', characteristic: 'Ibu kota di tepi Sungai Chao Phraya dengan Istana Agung.', coordinates: [100.5, 13.75] },
+        { name: 'Chiang Mai', characteristic: 'Pusat budaya tradisional Thailand Utara.', coordinates: [98.98, 18.78] },
+      ],
+    },
   },
-  'Eropa': {
-    'Prancis': {
+  Eropa: {
+    Prancis: {
       currency: 'Euro (EUR)',
-      characteristic: 'Negara mode, seni, dan kuliner yang terkenal dengan Menara Eiffel.',
+      characteristic: 'Negara seni, sains, sejarah revolusi, dan kuliner terkenal dengan Menara Eiffel.',
       flag: '🇫🇷',
       center: [2, 46],
       zoom: 5,
       pins: [
-        { name: 'Paris', characteristic: 'Kota Cahaya dan lokasi Menara Eiffel.', coordinates: [2.35, 48.85] },
-        { name: 'Lyon', characteristic: 'Pusat kuliner dunia.', coordinates: [4.83, 45.76] },
-        { name: 'Riviera', characteristic: 'Pantai mewah di selatan Prancis.', coordinates: [7.26, 43.71] }
-      ]
+        { name: 'Paris', characteristic: 'Ibu kota, lokasi Menara Eiffel dan Museum Louvre.', coordinates: [2.35, 48.85] },
+        { name: 'Lyon', characteristic: 'Kota bersejarah pusat kuliner dan tekstil sutra.', coordinates: [4.83, 45.76] },
+      ],
     },
-    'Inggris': {
+    Inggris: {
       currency: 'Pound Sterling (GBP)',
-      characteristic: 'Negara kerajaan dengan sejarah panjang dan pengaruh global.',
+      characteristic: 'Negara kepulauan dengan warisan revolusi industri, ilmu pengetahuan, dan sistem parlemen.',
       flag: '🇬🇧',
       center: [-2, 54],
       zoom: 5,
       pins: [
-        { name: 'London', characteristic: 'Big Ben, London Eye, dan Istana Buckingham.', coordinates: [-0.12, 51.50] },
-        { name: 'Stonehenge', characteristic: 'Situs prasejarah misterius.', coordinates: [-1.82, 51.17] }
-      ]
+        { name: 'London', characteristic: 'Big Ben, Sungai Thames, dan British Museum.', coordinates: [-0.12, 51.5] },
+        { name: 'Stonehenge', characteristic: 'Monumen batu prasejarah yang terkenal di dunia.', coordinates: [-1.82, 51.17] },
+      ],
     },
-    'Italia': {
+    Italia: {
       currency: 'Euro (EUR)',
-      characteristic: 'Negara dengan warisan Romawi, seni Renaisans, dan pizza.',
+      characteristic: 'Pusat peradaban Romawi kuno dan seni Renaisans Eropa.',
       flag: '🇮🇹',
       center: [12, 42],
       zoom: 5,
       pins: [
-        { name: 'Roma', characteristic: 'Koloseum dan pusat peradaban Romawi.', coordinates: [12.49, 41.90] },
-        { name: 'Venesia', characteristic: 'Kota kanal yang romantis.', coordinates: [12.31, 45.44] },
-        { name: 'Menara Pisa', characteristic: 'Menara miring yang ikonik.', coordinates: [10.39, 43.72] }
-      ]
+        { name: 'Roma', characteristic: 'Koloseum dan peninggalan Kekaisaran Romawi.', coordinates: [12.49, 41.9] },
+        { name: 'Venesia', characteristic: 'Kota kanal bersejarah di pesisir Laut Adriatik.', coordinates: [12.31, 45.44] },
+        { name: 'Menara Pisa', characteristic: 'Menara lonceng miring ikonik di Tuscany.', coordinates: [10.39, 43.72] },
+      ],
     },
-    'Jerman': {
+    Jerman: {
       currency: 'Euro (EUR)',
-      characteristic: 'Negara dengan sejarah kuat, teknologi otomotif, dan kastil megah.',
+      characteristic: 'Pusat teknik, manufaktur, sains, dan sejarah persatuan Eropa.',
       flag: '🇩🇪',
       center: [10, 51],
       zoom: 5,
       pins: [
-        { name: 'Berlin', characteristic: 'Ibu kota dengan Gerbang Brandenburg.', coordinates: [13.40, 52.52] },
-        { name: 'Kastil Neuschwanstein', characteristic: 'Kastil dongeng yang menginspirasi Disney.', coordinates: [10.74, 47.55] }
-      ]
+        { name: 'Berlin', characteristic: 'Ibu kota dengan Gerbang Brandenburg dan sejarah Tembok Berlin.', coordinates: [13.4, 52.52] },
+        { name: 'Munich', characteristic: 'Pusat kebudayaan Bavaria dan museum sains Deutsches Museum.', coordinates: [11.58, 48.13] },
+      ],
     },
-    'Spanyol': {
+    Spanyol: {
       currency: 'Euro (EUR)',
-      characteristic: 'Negara dengan budaya flamenco, arsitektur Gaudi, dan sepak bola.',
+      characteristic: 'Negara di Semenanjung Iberia dengan warisan budaya Andalusia, arsitektur, dan maritim.',
       flag: '🇪🇸',
       center: [-4, 40],
       zoom: 5,
       pins: [
-        { name: 'Madrid', characteristic: 'Ibu kota dengan istana kerajaan yang megah.', coordinates: [-3.70, 40.41] },
-        { name: 'Barcelona', characteristic: 'Kota dengan mahakarya Sagrada Familia.', coordinates: [2.17, 41.38] }
-      ]
-    }
+        { name: 'Madrid', characteristic: 'Ibu kota dengan Museum Prado dan Istana Kerajaan.', coordinates: [-3.7, 40.41] },
+        { name: 'Barcelona', characteristic: 'Kota pesisir dengan karya arsitektur Sagrada Familia.', coordinates: [2.17, 41.38] },
+      ],
+    },
   },
-  'Amerika': {
+  Amerika: {
     'Amerika Serikat': {
       currency: 'US Dollar (USD)',
-      characteristic: 'Negara adidaya dengan keragaman lanskap dari kota besar hingga taman nasional.',
+      characteristic: 'Negara federal dengan keragaman geografis, riset antariksa, dan teknologi global.',
       flag: '🇺🇸',
       center: [-98, 38],
       zoom: 3,
       pins: [
-        { name: 'New York', characteristic: 'Patung Liberty dan pusat keuangan dunia.', coordinates: [-74.00, 40.71] },
-        { name: 'Grand Canyon', characteristic: 'Keajaiban alam geologi yang luar biasa.', coordinates: [-112.11, 36.10] },
-        { name: 'Hollywood', characteristic: 'Pusat industri film dunia.', coordinates: [-118.32, 34.09] }
-      ]
+        { name: 'New York', characteristic: 'Patung Liberty dan markas besar Perserikatan Bangsa-Bangsa.', coordinates: [-74.0, 40.71] },
+        { name: 'Grand Canyon', characteristic: 'Ngarai geologi raksasa yang terbentuk oleh Sungai Colorado.', coordinates: [-112.11, 36.1] },
+        { name: 'San Francisco', characteristic: 'Jembatan Golden Gate dan pusat inovasi Silicon Valley.', coordinates: [-122.41, 37.77] },
+      ],
     },
-    'Brasil': {
+    Brasil: {
       currency: 'Real (BRL)',
-      characteristic: 'Negara terbesar di Amerika Latin, terkenal dengan Amazon dan Karnaval.',
+      characteristic: 'Negara terbesar di Amerika Selatan dengan Hutan Amazon dan Sungai Amazon.',
       flag: '🇧🇷',
       center: [-52, -10],
       zoom: 3,
       pins: [
-        { name: 'Rio de Janeiro', characteristic: 'Patung Kristus Penebus dan Pantai Copacabana.', coordinates: [-43.17, -22.90] },
-        { name: 'Hutan Amazon', characteristic: 'Paru-paru dunia dengan biodiversitas tinggi.', coordinates: [-60.02, -3.11] }
-      ]
+        { name: 'Rio de Janeiro', characteristic: 'Patung Kristus Penebus dan Teluk Guanabara.', coordinates: [-43.17, -22.9] },
+        { name: 'Hutan Amazon', characteristic: 'Hutan hujan tropis terluas dengan keanekaragaman hayati tinggi.', coordinates: [-60.02, -3.11] },
+      ],
     },
-    'Kanada': {
+    Kanada: {
       currency: 'Canadian Dollar (CAD)',
-      characteristic: 'Negara terbesar kedua di dunia, terkenal dengan keindahan alam dan sirup maple.',
+      characteristic: 'Negara terluas kedua di dunia dengan ribuan danau dan ekosistem tundra-hutan boreal.',
       flag: '🇨🇦',
       center: [-95, 60],
-      zoom: 2,
+      zoom: 2.2,
       pins: [
-        { name: 'Air Terjun Niagara', characteristic: 'Air terjun spektakuler di perbatasan AS.', coordinates: [-79.03, 43.08] },
-        { name: 'Toronto', characteristic: 'Kota terbesar dengan CN Tower.', coordinates: [-79.38, 43.65] }
-      ]
+        { name: 'Air Terjun Niagara', characteristic: 'Air terjun besar di perbatasan Kanada dan AS.', coordinates: [-79.03, 43.08] },
+        { name: 'Toronto', characteristic: 'Kota multikultural terbesar dengan Menara CN.', coordinates: [-79.38, 43.65] },
+      ],
     },
-    'Meksiko': {
+    Meksiko: {
       currency: 'Peso Meksiko (MXN)',
-      characteristic: 'Negara dengan warisan suku Maya dan Aztec serta kuliner pedas.',
+      characteristic: 'Warisan peradaban kuno Maya dan Aztec serta keanekaragaman budaya Amerika Tengah.',
       flag: '🇲🇽',
       center: [-102, 23],
       zoom: 4,
       pins: [
-        { name: 'Chichen Itza', characteristic: 'Piramida kuno suku Maya.', coordinates: [-88.56, 20.68] },
-        { name: 'Mexico City', characteristic: 'Ibu kota yang dibangun di atas kota kuno Aztec.', coordinates: [-99.13, 19.43] }
-      ]
-    }
+        { name: 'Chichen Itza', characteristic: 'Kompleks piramida peninggalan peradaban Maya.', coordinates: [-88.56, 20.68] },
+        { name: 'Mexico City', characteristic: 'Ibu kota yang berdiri di bekas kota kuno Tenochtitlan.', coordinates: [-99.13, 19.43] },
+      ],
+    },
   },
-  'Afrika': {
-    'Mesir': {
+  Afrika: {
+    Mesir: {
       currency: 'Pound Mesir (EGP)',
-      characteristic: 'Negara piramida dan peradaban kuno di sepanjang Sungai Nil.',
+      characteristic: 'Peradaban kuno Lembah Sungai Nil dan Terusan Suez sebagai jalur pelayaran dunia.',
       flag: '🇪🇬',
       center: [30, 26],
       zoom: 5,
       pins: [
-        { name: 'Kairo', characteristic: 'Ibu kota dan lokasi Piramida Giza.', coordinates: [31.23, 30.04] },
-        { name: 'Luxor', characteristic: 'Museum terbuka terbesar di dunia.', coordinates: [32.63, 25.68] }
-      ]
+        { name: 'Kairo', characteristic: 'Ibu kota dan lokasi kompleks Piramida Giza.', coordinates: [31.23, 30.04] },
+        { name: 'Luxor', characteristic: 'Kota kuil bersejarah dan Lembah Para Raja.', coordinates: [32.63, 25.68] },
+      ],
     },
     'Afrika Selatan': {
       currency: 'Rand (ZAR)',
-      characteristic: 'Negara dengan keragaman hayati luar biasa dan sejarah perjuangan Nelson Mandela.',
+      characteristic: 'Keanekaragaman satwa sabana dan sejarah perjuangan kesetaraan Nelson Mandela.',
       flag: '🇿🇦',
       center: [24, -29],
       zoom: 5,
       pins: [
-        { name: 'Cape Town', characteristic: 'Table Mountain dan pemandangan pesisir yang indah.', coordinates: [18.42, -33.92] },
-        { name: 'Taman Nasional Kruger', characteristic: 'Salah satu cagar alam terbesar di Afrika.', coordinates: [31.59, -23.98] }
-      ]
+        { name: 'Cape Town', characteristic: 'Table Mountain dan pertemuan Samudra Atlantik–Hindia.', coordinates: [18.42, -33.92] },
+        { name: 'Taman Nasional Kruger', characteristic: 'Salah satu kawasan konservasi satwa terbesar di Afrika.', coordinates: [31.59, -23.98] },
+      ],
     },
-    'Maroko': {
+    Maroko: {
       currency: 'Dirham Maroko (MAD)',
-      characteristic: 'Negara di Afrika Utara dengan perpaduan budaya Arab, Berber, dan Eropa.',
+      characteristic: 'Negara Afrika Utara di gerbang Selat Gibraltar dengan perpaduan budaya Arab dan Amazigh.',
       flag: '🇲🇦',
       center: [-7, 31],
       zoom: 5,
       pins: [
-        { name: 'Marrakesh', characteristic: 'Kota merah dengan pasar tradisional (souk) yang ramai.', coordinates: [-8.00, 31.62] },
-        { name: 'Casablanca', characteristic: 'Kota pelabuhan modern dan pusat ekonomi.', coordinates: [-7.58, 33.57] }
-      ]
+        { name: 'Marrakesh', characteristic: 'Kota bersejarah dengan arsitektur bata merah dan pasar tradisional.', coordinates: [-8.0, 31.62] },
+        { name: 'Fez', characteristic: 'Lokasi Universitas Al-Qarawiyyin, salah satu universitas tertua di dunia.', coordinates: [-5.0, 34.03] },
+      ],
     },
-    'Nigeria': {
+    Nigeria: {
       currency: 'Naira (NGN)',
-      characteristic: 'Negara dengan ekonomi terbesar di Afrika dan industri film Nollywood.',
+      characteristic: 'Negara berpenduduk terbanyak di Afrika dengan budaya Yoruba, Igbo, dan Hausa.',
       flag: '🇳🇬',
       center: [8, 9],
       zoom: 5,
       pins: [
-        { name: 'Lagos', characteristic: 'Kota metropolitan terbesar dan pusat hiburan.', coordinates: [3.37, 6.52] },
-        { name: 'Abuja', characteristic: 'Ibu kota negara yang terencana.', coordinates: [7.49, 9.07] }
-      ]
-    }
+        { name: 'Lagos', characteristic: 'Kota pelabuhan dan pusat ekonomi Afrika Barat.', coordinates: [3.37, 6.52] },
+        { name: 'Abuja', characteristic: 'Ibu kota modern yang dirancang di wilayah tengah Nigeria.', coordinates: [7.49, 9.07] },
+      ],
+    },
   },
-  'Australia': {
-    'Australia': {
+  Australia: {
+    Australia: {
       currency: 'Australian Dollar (AUD)',
-      characteristic: 'Negara benua dengan satwa unik seperti Kanguru dan Koala.',
+      characteristic: 'Benua terkecil dengan satwa endemik berkantung serta terumbu karang terpanjang.',
       flag: '🇦🇺',
       center: [133, -25],
       zoom: 4,
       pins: [
-        { name: 'Sydney', characteristic: 'Opera House dan Jembatan Harbour.', coordinates: [151.20, -33.86] },
-        { name: 'Great Barrier Reef', characteristic: 'Terumbu karang terbesar di dunia.', coordinates: [145.81, -16.48] },
-        { name: 'Uluru', characteristic: 'Batu raksasa suci di tengah gurun.', coordinates: [131.03, -25.34] }
-      ]
+        { name: 'Sydney', characteristic: 'Gedung Opera Sydney dan pelabuhan alami terbesar.', coordinates: [151.2, -33.86] },
+        { name: 'Great Barrier Reef', characteristic: 'Ekosistem terumbu karang terbesar di dunia.', coordinates: [145.81, -16.48] },
+        { name: 'Uluru', characteristic: 'Formasi batu pasir raksasa bernilai sakral bagi suku Aborigin.', coordinates: [131.03, -25.34] },
+      ],
     },
     'Selandia Baru': {
       currency: 'New Zealand Dollar (NZD)',
-      characteristic: 'Negara kepulauan dengan pemandangan alam yang menakjubkan, lokasi syuting Lord of the Rings.',
+      characteristic: 'Negara kepulauan Pasifik dengan pegunungan gletser dan budaya suku Maori.',
       flag: '🇳🇿',
       center: [174, -41],
       zoom: 5,
       pins: [
-        { name: 'Auckland', characteristic: 'Kota layar dengan pelabuhan yang indah.', coordinates: [174.76, -36.84] },
-        { name: 'Queenstown', characteristic: 'Pusat petualangan dunia di Pulau Selatan.', coordinates: [168.66, -45.03] }
-      ]
+        { name: 'Auckland', characteristic: 'Kota pelabuhan terbesar di Pulau Utara.', coordinates: [174.76, -36.84] },
+        { name: 'Queenstown', characteristic: 'Kawasan danau glasial dan Pegunungan Alpen Selatan.', coordinates: [168.66, -45.03] },
+      ],
     },
-    'Fiji': {
-      currency: 'Fijian Dollar (FJD)',
-      characteristic: 'Negara kepulauan tropis yang terkenal dengan keramahan penduduknya dan terumbu karang.',
-      flag: '🇫🇯',
-      center: [178, -18],
-      zoom: 6,
-      pins: [
-        { name: 'Suva', characteristic: 'Ibu kota dengan arsitektur kolonial Inggris.', coordinates: [178.44, -18.14] },
-        { name: 'Kepulauan Mamanuca', characteristic: 'Lokasi syuting film Cast Away.', coordinates: [177.10, -17.65] }
-      ]
-    }
-  }
+  },
 };
 
+function loadPassport(): PassportState {
+  try {
+    const raw = localStorage.getItem(PASSPORT_STORAGE_KEY);
+    if (!raw) return { stamps: [], xp: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      stamps: Array.isArray(parsed?.stamps) ? parsed.stamps : [],
+      xp: Number(parsed?.xp || 0),
+    };
+  } catch {
+    return { stamps: [], xp: 0 };
+  }
+}
+
 export default function AdventureJourney() {
+  const { profile } = useAuth();
+  const [mapScope, setMapScope] = useState<'nusantara' | 'dunia'>('nusantara');
+  const [playMode, setPlayMode] = useState<'explore' | 'guess'>('explore');
+  const [eduLevel, setEduLevel] = useState<'SD' | 'SMP' | 'SMA'>('SD');
   const [selectedContinent, setSelectedContinent] = useState<string>('Asia');
-  const [selectedModel, setSelectedModel] = useState<string>('openai');
   const [selectedCountry, setSelectedCountry] = useState<string>('Indonesia');
   const [activePin, setActivePin] = useState<Pin | null>(null);
+  const [customRegionInput, setCustomRegionInput] = useState('');
+  const [muted, setMuted] = useState(() => isGameAudioMuted());
+
+  // AI Loading & Quiz states
   const [isGenerating, setIsGenerating] = useState(false);
-  const [challenge, setChallenge] = useState<{question: string, answer: string} | null>(null);
-  const [showChallengeModal, setShowChallengeModal] = useState(false);
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
+  const [showQuizModal, setShowQuizModal] = useState(false);
+  const [quizIndex, setQuizIndex] = useState(0);
+  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
+  const [quizCorrectCount, setQuizCorrectCount] = useState(0);
+  const [quizFinished, setQuizFinished] = useState(false);
+
+  // Guess-on-Map Classroom Mode states
+  const [guessTarget, setGuessTarget] = useState<Pin | null>(null);
+  const [guessClues, setGuessClues] = useState<string[]>([]);
+  const [revealedClues, setRevealedClues] = useState<number>(1);
+  const [guessStatus, setGuessStatus] = useState<'idle' | 'playing' | 'won' | 'wrong'>('idle');
+  const [lastWrongName, setLastWrongName] = useState<string>('');
+
+  // Passport progress persisted in localStorage
+  const [passport, setPassport] = useState<PassportState>(() => loadPassport());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PASSPORT_STORAGE_KEY, JSON.stringify(passport));
+    } catch {
+      // ignore storage quota
+    }
+  }, [passport]);
 
   const continents = Object.keys(WORLD_DATA);
   const countries = Object.keys(WORLD_DATA[selectedContinent] || {});
   const currentData = WORLD_DATA[selectedContinent]?.[selectedCountry];
 
-  const generateDeepInfo = async (country: string, region?: string) => {
-    setIsGenerating(true);
-    setChallenge(null);
-    try {
-      const ai = new GoogleGenAI({});
+  const pinsToDisplay = useMemo(() => {
+    if (!currentData) return [];
+    return currentData.islands || currentData.pins || [];
+  }, [currentData]);
 
-      const prompt = `Anda adalah ahli geografi dan budaya dunia. Berikan informasi mendalam tentang ${region ? region + ' di ' : ''}${country}. 
-      Informasi ini akan digunakan oleh siswa dan guru, jadi pastikan bahasa yang digunakan edukatif dan menarik.
-      Fokus pada: Adat Budaya, Senjata Tradisional, Makanan Khas, Pakaian Adat, Bahasa, dan Kearifan Lokal.
-      SANGAT PENTING: Pastikan semua informasi, terutama bagian "challenge", benar-benar spesifik untuk ${region || country}. JANGAN memberikan informasi dari daerah lain.
-      
-      Berikan dalam format JSON murni tanpa markdown:
-      {
-        "adatBudaya": "...",
-        "senjataTradisional": "...",
-        "makananKhas": "...",
-        "pakaian": "...",
-        "bahasa": "...",
-        "kearifanLokal": "...",
-        "challenge": {
-          "question": "Tantangan: Sebutkan satu fakta unik atau ciri khas dari ${region || country} yang jarang diketahui orang, namun sangat penting dalam sejarah atau budayanya?",
-          "answer": "..."
-        }
-      }`;
-      
-      const response = await ai.models.generateContent({
-        model: selectedModel,
-        contents: prompt,
-        config: { responseMimeType: 'application/json' }
-      });
-      
-      const text = response.text || '{}';
-      const cleanJson = text.replace(/\`\`\`json|\`\`\`/gi, '').trim();
-      const data = JSON.parse(cleanJson);
-      
-      if (activePin) {
-        setActivePin({
-          ...activePin,
-          details: {
-            adatBudaya: data.adatBudaya,
-            senjataTradisional: data.senjataTradisional,
-            makananKhas: data.makananKhas,
-            pakaian: data.pakaian,
-            bahasa: data.bahasa,
-            kearifanLokal: data.kearifanLokal
-          }
-        });
-        setChallenge(data.challenge);
-      }
-    } catch (error) {
-      console.error("AI Error:", error);
-    } finally {
-      setIsGenerating(false);
-    }
+  const stampKey = (country: string, pinName: string) => `${country}::${pinName}`;
+
+  const awardStampAndXp = (country: string, pinName: string, earnedXp: number) => {
+    const key = stampKey(country, pinName);
+    setPassport(prev => {
+      const alreadyHas = prev.stamps.includes(key);
+      return {
+        stamps: alreadyHas ? prev.stamps : [...prev.stamps, key],
+        xp: prev.xp + earnedXp,
+      };
+    });
   };
 
-  const startChallenge = () => {
-    if (activePin && !challenge) {
-      generateDeepInfo(selectedCountry, activePin.name);
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setGameAudioMuted(next);
+  };
+
+  const handleScopeSwitch = (scope: 'nusantara' | 'dunia') => {
+    gameAudio.click();
+    setMapScope(scope);
+    setActivePin(null);
+    setGuessStatus('idle');
+    setGuessTarget(null);
+    if (scope === 'nusantara') {
+      setSelectedContinent('Asia');
+      setSelectedCountry('Indonesia');
+    } else if (selectedCountry === 'Indonesia') {
+      setSelectedContinent('Asia');
+      setSelectedCountry('Jepang');
     }
-    setShowChallengeModal(true);
   };
 
   const handleContinentChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -470,393 +526,901 @@ export default function AdventureJourney() {
     const firstCountry = Object.keys(WORLD_DATA[continent])[0];
     setSelectedCountry(firstCountry);
     setActivePin(null);
-    setChallenge(null);
+    setGuessStatus('idle');
+    setGuessTarget(null);
   };
 
   const handleCountryChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setSelectedCountry(e.target.value);
     setActivePin(null);
-    setChallenge(null);
+    setGuessStatus('idle');
+    setGuessTarget(null);
   };
 
-  const pinsToDisplay = useMemo(() => {
-    if (!currentData) return [];
-    return currentData.islands || currentData.pins || [];
-  }, [currentData]);
+  const fetchPinDetailsAndQuiz = async (pin: Pin, openQuizImmediately: boolean) => {
+    setIsGenerating(true);
+    setQuizQuestions([]);
+    setQuizIndex(0);
+    setSelectedAnswer(null);
+    setQuizCorrectCount(0);
+    setQuizFinished(false);
+    if (openQuizImmediately) setShowQuizModal(true);
 
-  return (
-    <div className="min-h-[600px] bg-gray-50 rounded-3xl overflow-hidden border border-black shadow-2xl flex flex-col">
-      {/* Header Section */}
-      <div className="p-6 bg-gradient-to-r from-indigo-900/40 to-purple-900/40 border-b border-black flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-black flex items-center gap-2 italic tracking-tighter">
-            <Globe className="text-red-500 animate-spin-slow" />
-            ADVENTURE JOURNEY <span className="text-red-400">MAP</span>
-          </h2>
-          <p className="text-xs text-gray-600 font-medium uppercase tracking-widest">Jelajahi keunikan negara-negara di dunia</p>
+    try {
+      const ai = new GoogleGenAI({});
+      const jenjangGuidance =
+        eduLevel === 'SD'
+          ? 'Bahasa sederhana, konkret, dan ramah untuk murid SD (usia 7-12 tahun).'
+          : eduLevel === 'SMP'
+          ? 'Bahasa informatif dengan keterkaitan geografi, sejarah, dan keragaman budaya untuk murid SMP.'
+          : 'Bahasa analitis yang menyinggung konteks sosial-budaya, ekologi, atau sejarah untuk murid SMA/SMK.';
+
+      const prompt = `Anda adalah pakar geografi dan budaya untuk media pembelajaran Kurikulum Merdeka Kemendikdasmen.
+Berikan profil ringkas dan 3 soal kuis Pilihan Ganda (A/B/C/D) spesifik tentang wilayah "${pin.name}" di negara "${selectedCountry}".
+Tingkat Murid: ${eduLevel}. ${jenjangGuidance}
+WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik").
+PENTING: Semua informasi dan soal HARUS akurat dan spesifik untuk "${pin.name}" (${selectedCountry}).
+
+Kembalikan HANYA JSON murni (tanpa markdown \`\`\`json):
+{
+  "characteristic": "1-2 kalimat ciri khas utama wilayah ini",
+  "adatBudaya": "Ringkasan adat, seni, atau tradisi khas",
+  "senjataTradisional": "Senjata tradisional / artefak khas (atau tulis '-' jika tidak relevan)",
+  "makananKhas": "Makanan atau kuliner khas",
+  "pakaian": "Pakaian tradisional / busana khas",
+  "bahasa": "Bahasa daerah / bahasa utama",
+  "kearifanLokal": "Nilai kearifan lokal / filosofi masyarakat setempat",
+  "quiz": [
+    {
+      "question": "Pertanyaan pilihan ganda yang jelas",
+      "options": ["Pilihan A", "Pilihan B", "Pilihan C", "Pilihan D"],
+      "correctIndex": 0,
+      "explanation": "Penjelasan singkat 1-2 kalimat mengapa jawaban ini benar"
+    }
+  ]
+}
+Pastikan array "quiz" berisi tepat 3 soal dengan variasi correctIndex (0, 1, 2, atau 3).`;
+
+      const response = await ai.models.generateContent({
+        model: 'openai',
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+      });
+
+      const raw = (response.text || '{}').replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
+      const parsed = JSON.parse(raw);
+
+      const updatedPin: Pin = {
+        ...pin,
+        characteristic: parsed.characteristic || pin.characteristic,
+        details: {
+          adatBudaya: parsed.adatBudaya || pin.details?.adatBudaya,
+          senjataTradisional: parsed.senjataTradisional || pin.details?.senjataTradisional,
+          makananKhas: parsed.makananKhas || pin.details?.makananKhas,
+          pakaian: parsed.pakaian || pin.details?.pakaian,
+          bahasa: parsed.bahasa || pin.details?.bahasa,
+          kearifanLokal: parsed.kearifanLokal || pin.details?.kearifanLokal,
+        },
+      };
+      setActivePin(updatedPin);
+
+      const validQuiz: QuizQuestion[] = Array.isArray(parsed.quiz)
+        ? parsed.quiz
+            .filter((q: any) => q?.question && Array.isArray(q?.options) && q.options.length >= 4)
+            .slice(0, 3)
+            .map((q: any) => ({
+              question: String(q.question),
+              options: q.options.slice(0, 4).map(String),
+              correctIndex: Math.min(3, Math.max(0, Number(q.correctIndex) || 0)),
+              explanation: String(q.explanation || 'Jawaban sesuai dengan fakta geografis dan budaya setempat.'),
+            }))
+        : [];
+
+      if (validQuiz.length === 0) {
+        throw new Error('Kuis tidak dapat dibentuk dari respons AI. Silakan coba ulang.');
+      }
+      setQuizQuestions(validQuiz);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyiapkan misi eksplorasi.');
+      if (openQuizImmediately) setShowQuizModal(false);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleCustomRegionExplore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const regionName = customRegionInput.trim();
+    if (!regionName) return;
+    gameAudio.click();
+    const customPin: Pin = {
+      name: regionName,
+      characteristic: `Eksplorasi wilayah ${regionName} (${selectedCountry})`,
+      coordinates: currentData?.center || [118, -2],
+    };
+    setActivePin(customPin);
+    await fetchPinDetailsAndQuiz(customPin, false);
+    toast.success(`Profil wilayah ${regionName} siap dieksplorasi!`);
+  };
+
+  const handleAnswerOption = (optionIdx: number) => {
+    if (selectedAnswer !== null) return;
+    setSelectedAnswer(optionIdx);
+    const currentQ = quizQuestions[quizIndex];
+    if (currentQ && optionIdx === currentQ.correctIndex) {
+      gameAudio.correct();
+      setQuizCorrectCount(prev => prev + 1);
+    } else {
+      gameAudio.wrong();
+    }
+  };
+
+  const handleNextQuizStep = () => {
+    gameAudio.click();
+    if (quizIndex + 1 < quizQuestions.length) {
+      setQuizIndex(prev => prev + 1);
+      setSelectedAnswer(null);
+    } else {
+      setQuizFinished(true);
+      const earned = quizCorrectCount * 40 + 30;
+      if (activePin) {
+        awardStampAndXp(selectedCountry, activePin.name, earned);
+      }
+      gameAudio.win();
+    }
+  };
+
+  // --- Mode Tebak Lokasi di Peta (Proyektor Kelas) ---
+  const startGuessGame = () => {
+    if (pinsToDisplay.length < 2) {
+      toast.error('Minimal perlu 2 lokasi di peta ini untuk mode Tebak Lokasi.');
+      return;
+    }
+    gameAudio.click();
+    const target = pinsToDisplay[Math.floor(Math.random() * pinsToDisplay.length)];
+    const d = target.details;
+    const clues: string[] = [];
+
+    if (d?.makananKhas) {
+      clues.push(`Kuliner khas dari wilayah ini antara lain: ${d.makananKhas}`);
+    }
+    if (d?.adatBudaya || d?.pakaian) {
+      clues.push(
+        `Tradisi / busana yang dikenal di wilayah ini: ${d?.adatBudaya || ''}${d?.pakaian ? ` (Busana: ${d.pakaian})` : ''}`
+      );
+    }
+    if (d?.kearifanLokal || d?.senjataTradisional) {
+      clues.push(
+        `Kearifan lokal atau ciri budaya khasnya: ${d?.kearifanLokal || d?.senjataTradisional}`
+      );
+    }
+
+    // Fallback clues for world pins without rich details
+    if (clues.length === 0) {
+      clues.push(`Lokasi ini berada di negara ${selectedCountry} (${selectedContinent}).`);
+      clues.push(`Ciri khas utamanya: ${target.characteristic}`);
+      clues.push(`Huruf awal nama lokasinya adalah "${target.name.charAt(0).toUpperCase()}" (${target.name.length} huruf).`);
+    } else if (clues.length < 3) {
+      clues.push(`Ciri utamanya: ${target.characteristic}`);
+    }
+
+    setGuessTarget(target);
+    setGuessClues(clues.slice(0, 3));
+    setRevealedClues(1);
+    setGuessStatus('playing');
+    setLastWrongName('');
+    setActivePin(null);
+  };
+
+  const handlePinInteraction = (pin: Pin) => {
+    if (playMode === 'guess' && guessStatus === 'playing' && guessTarget) {
+      if (pin.name === guessTarget.name) {
+        const bonusXp = revealedClues === 1 ? 150 : revealedClues === 2 ? 100 : 50;
+        awardStampAndXp(selectedCountry, pin.name, bonusXp);
+        setGuessStatus('won');
+        setActivePin(pin);
+        gameAudio.win();
+        toast.success(`Benar! Lokasinya adalah ${pin.name} (+${bonusXp} XP)`);
+      } else {
+        setLastWrongName(pin.name);
+        setGuessStatus('wrong');
+        gameAudio.wrong();
+        setTimeout(() => {
+          setGuessStatus(prev => (prev === 'wrong' ? 'playing' : prev));
+        }, 1400);
+      }
+      return;
+    }
+
+    gameAudio.click();
+    setActivePin(pin);
+    setQuizQuestions([]);
+  };
+
+  const handlePrintWorksheet = () => {
+    const focusName = activePin ? `${activePin.name} (${selectedCountry})` : `${selectedCountry} (${selectedContinent})`;
+    const detailsRows = activePin?.details
+      ? `
+        <table style="width:100%;border-collapse:collapse;margin:12px 0;font-size:12px;">
+          <tr><th style="width:28%;background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 8px;text-align:left;">Aspek</th><th style="background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 8px;text-align:left;">Informasi Eksplorasi</th></tr>
+          ${activePin.details.adatBudaya ? `<tr><td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;">Adat &amp; Budaya</td><td style="border:1px solid #cbd5e1;padding:6px 8px;">${activePin.details.adatBudaya}</td></tr>` : ''}
+          ${activePin.details.makananKhas ? `<tr><td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;">Makanan Khas</td><td style="border:1px solid #cbd5e1;padding:6px 8px;">${activePin.details.makananKhas}</td></tr>` : ''}
+          ${activePin.details.pakaian ? `<tr><td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;">Pakaian Adat</td><td style="border:1px solid #cbd5e1;padding:6px 8px;">${activePin.details.pakaian}</td></tr>` : ''}
+          ${activePin.details.senjataTradisional ? `<tr><td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;">Senjata Tradisional</td><td style="border:1px solid #cbd5e1;padding:6px 8px;">${activePin.details.senjataTradisional}</td></tr>` : ''}
+          ${activePin.details.bahasa ? `<tr><td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;">Bahasa Daerah</td><td style="border:1px solid #cbd5e1;padding:6px 8px;">${activePin.details.bahasa}</td></tr>` : ''}
+          ${activePin.details.kearifanLokal ? `<tr><td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;">Kearifan Lokal</td><td style="border:1px solid #cbd5e1;padding:6px 8px;">${activePin.details.kearifanLokal}</td></tr>` : ''}
+        </table>
+      `
+      : `
+        <table style="width:100%;border-collapse:collapse;margin:12px 0;font-size:12px;">
+          <tr><th style="width:30%;background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 8px;text-align:left;">Wilayah / Lokasi</th><th style="background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 8px;text-align:left;">Karakteristik Utama</th></tr>
+          ${pinsToDisplay
+            .map(
+              p =>
+                `<tr><td style="border:1px solid #cbd5e1;padding:6px 8px;font-weight:bold;">${p.name}</td><td style="border:1px solid #cbd5e1;padding:6px 8px;">${p.characteristic}</td></tr>`
+            )
+            .join('')}
+        </table>
+      `;
+
+    const quizHtml =
+      quizQuestions.length > 0
+        ? `
+          <h3 style="margin:16px 0 8px;font-size:13px;border-bottom:1px solid #cbd5e1;padding-bottom:4px;">B. Latihan Misi Eksplorasi (Jenjang ${eduLevel})</h3>
+          ${quizQuestions
+            .map(
+              (q, qi) => `
+              <div style="margin-bottom:10px;font-size:12px;page-break-inside:avoid;">
+                <div><strong>${qi + 1}.</strong> ${q.question}</div>
+                <ul style="list-style:none;padding-left:16px;margin:4px 0 0;">
+                  ${q.options.map((opt, oi) => `<li>${String.fromCharCode(65 + oi)}. ${opt}</li>`).join('')}
+                </ul>
+              </div>`
+            )
+            .join('')}
+        `
+        : '';
+
+    const html = `
+      ${getWatermarkHtml(profile)}
+      <div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;position:relative;z-index:1;">
+        <div style="border-bottom:2px solid #1d4ed8;padding-bottom:10px;margin-bottom:14px;">
+          <h1 style="margin:0;font-size:18px;color:#1e3a8a;">LEMBAR EKSPLORASI MURID — ADVENTURE JOURNEY</h1>
+          <p style="margin:4px 0 0;font-size:12px;color:#475569;">Fokus Wilayah: <strong>${focusName}</strong> · Jenjang: ${eduLevel} · Mata Uang: ${currentData?.currency || '-'}</p>
         </div>
-
-        <div className="flex gap-3">
-          <div className="relative">
-            <label className="absolute -top-2 left-3 bg-white px-1 text-[8px] font-bold text-red-500 uppercase tracking-tighter z-10">Benua</label>
-            <select 
-              value={selectedContinent}
-              onChange={handleContinentChange}
-              className="bg-white border border-red-500/30 rounded-xl px-4 py-2 text-xs text-black outline-none focus:border-red-500 transition-all appearance-none pr-10 min-w-[120px]"
-            >
-              {continents.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-red-500 pointer-events-none" size={14} />
-          </div>
-
-          <div className="relative">
-            <label className="absolute -top-2 left-3 bg-white px-1 text-[8px] font-bold text-red-400 uppercase tracking-tighter z-10">Negara</label>
-            <select 
-              value={selectedCountry}
-              onChange={handleCountryChange}
-              className="bg-white border border-red-400/30 rounded-xl px-4 py-2 text-xs text-black outline-none focus:border-red-400 transition-all appearance-none pr-10 min-w-[150px]"
-            >
-              {countries.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <ChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-red-400 pointer-events-none" size={14} />
-          </div>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:11.5px;">
+          <tr>
+            <td style="width:50%;border:1px solid #cbd5e1;padding:5px 8px;">Nama Murid: ......................................</td>
+            <td style="width:50%;border:1px solid #cbd5e1;padding:5px 8px;">Kelas / Tanggal: .................................</td>
+          </tr>
+        </table>
+        <h3 style="margin:12px 0 6px;font-size:13px;border-bottom:1px solid #cbd5e1;padding-bottom:4px;">A. Ringkasan Geografi &amp; Budaya</h3>
+        <p style="font-size:12px;line-height:1.5;margin:0 0 8px;">${activePin?.characteristic || currentData?.characteristic || ''}</p>
+        ${detailsRows}
+        ${quizHtml}
+        <div style="margin-top:16px;padding:10px;border:1px dashed #64748b;border-radius:6px;font-size:12px;page-break-inside:avoid;">
+          <strong>Refleksi Murid:</strong> Hal paling menarik apa yang kamu pelajari dari wilayah ${focusName} dan bagaimana cara kita ikut melestarikannya?
+          <div style="height:48px;border-bottom:1px dotted #94a3b8;margin-top:10px;"></div>
         </div>
       </div>
+    `;
 
-      <div className="flex-1 flex flex-col lg:flex-row min-h-[800px]">
-        {/* Map Stage */}
-        <div className="flex-1 relative bg-white p-6 flex items-center justify-center overflow-hidden">
-          <AnimatePresence mode="wait">
-            <motion.div 
-              key={`${selectedContinent}-${selectedCountry}`}
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.02 }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-              className="relative w-full h-full max-w-[1000px] aspect-[16/10] bg-[#eef2ff] rounded-[2rem] shadow-inner border border-black overflow-hidden"
-            >
-              <ComposableMap
-                projection="geoMercator"
-                projectionConfig={{ scale: 150 }}
-                className="w-full h-full"
-              >
-                <ZoomableGroup 
-                  center={currentData?.center || [0, 0]} 
-                  zoom={currentData?.zoom || 1}
-                  minZoom={1}
-                  maxZoom={20}
-                  translateExtent={[[0, 0], [800, 600]]}
-                >
-                  <Geographies geography={geoUrl}>
-                    {({ geographies }) =>
-                      geographies.map((geo) => (
-                        <Geography
-                          key={geo.rsmKey}
-                          geography={geo}
-                          fill="#cbd5e1"
-                          stroke="#ffffff"
-                          strokeWidth={0.5}
-                          style={{
-                            default: { outline: "none" },
-                            hover: { fill: "#94a3b8", outline: "none", cursor: "pointer" },
-                            pressed: { fill: "#64748b", outline: "none" },
-                          }}
-                        />
-                      ))
-                    }
-                  </Geographies>
-                  {pinsToDisplay.map((pin) => (
-                    <Marker 
-                      key={pin.name} 
-                      coordinates={pin.coordinates}
-                      onClick={() => {
-                        setActivePin(pin);
-                        setChallenge(null);
-                      }}
-                    >
-                      <g
-                        className="cursor-pointer transition-all duration-300"
-                        style={{
-                          transform: activePin?.name === pin.name ? 'scale(1.5)' : 'scale(1)',
-                        }}
-                      >
-                        <circle cx="0" cy="0" r="4" fill={activePin?.name === pin.name ? "#ef4444" : "#2563eb"} stroke="#fff" strokeWidth={1.5} />
-                        <text
-                          textAnchor="middle"
-                          y={-10}
-                          style={{
-                            fontFamily: "system-ui",
-                            fill: "#000",
-                            fontSize: "8px",
-                            fontWeight: "800",
-                            pointerEvents: "none"
-                          }}
-                        >
-                          {pin.name}
-                        </text>
-                      </g>
-                    </Marker>
-                  ))}
-                </ZoomableGroup>
-              </ComposableMap>
-              
-              {/* Country Name Overlay */}
-              <div className="absolute top-4 left-6 z-10 pointer-events-none">
-                <div className="text-4xl font-black text-black/20 italic select-none">{selectedCountry.toUpperCase()}</div>
-              </div>
-            </motion.div>
-          </AnimatePresence>
+    universalPrint(html, `Lembar Eksplorasi - ${focusName}`);
+  };
 
-          {/* Floating Info Card */}
-          <AnimatePresence>
-            {activePin && (
-              <>
-                {/* Backdrop for mobile to allow closing by clicking outside */}
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setActivePin(null)}
-                  className="absolute inset-0 bg-black/20  z-40 lg:hidden"
-                />
-                <motion.div
-                  initial={{ opacity: 0, x: 20, scale: 0.9 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: 20, scale: 0.9 }}
-                  className="absolute md:right-6 md:top-1/2 md:-translate-y-1/2 md:w-80 w-[90%] left-1/2 -translate-x-1/2 md:translate-x-0 top-1/2 -translate-y-1/2 bg-white  border border-red-500/30 rounded-3xl p-6 shadow-xl z-50 max-h-[90%] overflow-y-auto custom-scrollbar"
-                >
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-red-500/20 flex items-center justify-center">
-                        <MapPin size={16} className="text-red-500" />
-                      </div>
-                      <h4 className="text-lg font-black text-black italic uppercase tracking-tighter">{activePin.name}</h4>
-                    </div>
-                    <button onClick={() => { setActivePin(null); setShowChallengeModal(false); setChallenge(null); }} className="text-gray-500 hover:text-black p-2 hover:bg-black/5 rounded-full transition-all"><X size={20} /></button>
-                  </div>
+  const countryCompletedCount = pinsToDisplay.filter(p =>
+    passport.stamps.includes(stampKey(selectedCountry, p.name))
+  ).length;
 
-                <div className="space-y-4">
-                  <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
-                    <p className="text-[10px] text-gray-500 uppercase font-bold mb-2 flex items-center gap-1">
-                      <Sparkles size={10} className="text-amber-500" /> Deskripsi Umum
-                    </p>
-                    <p className="text-sm text-gray-900 leading-relaxed">{activePin.characteristic}</p>
-                  </div>
-
-                  {activePin.details && (
-                    <div className="grid grid-cols-1 gap-3">
-                      {[
-                        { label: 'Adat & Budaya', value: activePin.details.adatBudaya, icon: <Users size={12} /> },
-                        { label: 'Senjata Tradisional', value: activePin.details.senjataTradisional, icon: <Target size={12} /> },
-                        { label: 'Makanan Khas', value: activePin.details.makananKhas, icon: <Coins size={12} /> },
-                        { label: 'Pakaian Adat', value: activePin.details.pakaian, icon: <Sparkles size={12} /> },
-                        { label: 'Bahasa', value: activePin.details.bahasa, icon: <MessageCircle size={12} /> },
-                        { label: 'Kearifan Lokal', value: activePin.details.kearifanLokal, icon: <Brain size={12} /> },
-                      ].map((item, i) => item.value && (
-                        <div key={i} className="p-3 bg-red-50 rounded-xl border border-red-100">
-                          <p className="text-[9px] text-red-500 font-bold uppercase mb-1 flex items-center gap-1">
-                            {item.icon} {item.label}
-                          </p>
-                          <p className="text-xs text-gray-700">{item.value}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {!showChallengeModal ? (
-                    <button 
-                      onClick={startChallenge}
-                      disabled={isGenerating}
-                      className="w-full py-3 bg-gradient-to-r from-red-500 to-red-400 text-white font-black uppercase tracking-widest rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg hover:scale-[1.02] transition-all"
-                    >
-                      {isGenerating ? <Loader2 className="animate-spin" size={16} /> : <Target size={16} />}
-                      Tantangan Eksplorasi
-                    </button>
-                  ) : (
-                    <div className="p-3 bg-red-50 border border-red-100 rounded-xl text-center">
-                      <p className="text-[10px] text-red-500 font-bold uppercase">Tantangan Aktif</p>
-                      <p className="text-[9px] text-gray-500">Lihat kartu tantangan di layar</p>
-                    </div>
-                  )}
-                  
-                  <button 
-                    onClick={() => { setActivePin(null); setShowChallengeModal(false); setChallenge(null); }}
-                    className="w-full py-2 text-gray-400 hover:text-gray-700 text-[10px] font-bold uppercase tracking-widest transition-all mt-2"
-                  >
-                    Tutup Detail
-                  </button>
-                </div>
-              </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-
-          {/* Challenge Modal / Card Overlay */}
-          <AnimatePresence>
-            {showChallengeModal && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setShowChallengeModal(false)}
-                className="absolute inset-0 z-[100] flex items-center justify-center p-4 md:p-8 bg-gray-900/60 backdrop-blur-sm"
-              >
-                <motion.div
-                  initial={{ scale: 0.8, rotateY: 20, y: 40 }}
-                  animate={{ scale: 1, rotateY: 0, y: 0 }}
-                  exit={{ scale: 0.8, rotateY: -20, y: 40 }}
-                  transition={{ type: "spring", damping: 15 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-2xl border-4 border-red-400/40 rounded-[2.5rem] p-8 md:p-12 shadow-2xl relative overflow-y-auto max-h-[95%] flex flex-col items-center text-center custom-scrollbar bg-white"
-                >
-                  {/* Decorative Elements */}
-                  <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-red-500 via-red-400 to-red-500 animate-gradient-x"></div>
-                  
-                  <button 
-                    onClick={() => setShowChallengeModal(false)}
-                    className="absolute top-6 right-6 text-gray-400 hover:text-black hover:bg-gray-100 p-2 rounded-full transition-all z-10"
-                  >
-                    <X size={32} />
-                  </button>
-
-                  <div className="space-y-8 w-full">
-                    <div className="flex flex-col items-center space-y-4">
-                      <div className="w-24 h-24 rounded-3xl bg-red-50 flex items-center justify-center border border-red-100">
-                        <Brain size={48} className="text-red-500 animate-pulse" />
-                      </div>
-                      <div>
-                        <h3 className="text-3xl md:text-4xl font-black text-black italic uppercase tracking-tighter mb-1">KARTU TANTANGAN</h3>
-                        <div className="flex items-center justify-center gap-2">
-                          <span className="px-3 py-1 bg-red-100 rounded-full text-[10px] font-bold text-red-600 uppercase tracking-widest border border-red-200">
-                            {selectedCountry}
-                          </span>
-                          <span className="text-gray-400">•</span>
-                          <span className="text-xs text-gray-600 font-medium">{activePin?.name}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="relative group">
-                      <div className="relative w-full p-8 md:p-10 bg-gray-50 rounded-3xl border border-gray-200 min-h-[180px] flex items-center justify-center shadow-inner">
-                        {isGenerating ? (
-                          <div className="flex flex-col items-center gap-4">
-                            <Loader2 className="animate-spin text-red-500" size={40} />
-                            <p className="text-sm text-gray-500 font-medium animate-pulse">Menyiapkan tantangan eksplorasi...</p>
-                          </div>
-                        ) : (
-                          <p className="text-xl md:text-2xl text-black font-bold leading-relaxed italic">
-                            "{challenge?.question || "Tantangan tidak tersedia. Silakan coba lagi."}"
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {!isGenerating && challenge && (
-                      <div className="w-full space-y-6">
-                        <details className="group">
-                          <summary className="w-full py-4 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-2xl cursor-pointer transition-all list-none flex items-center justify-center gap-3 border border-gray-300">
-                            <Info size={20} />
-                            <span>LIHAT KUNCI JAWABAN</span>
-                            <ChevronRight size={18} className="group-open:rotate-90 transition-transform" />
-                          </summary>
-                          <motion.div 
-                            initial={{ opacity: 0, y: -10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="mt-4 p-6 bg-green-50 border border-green-200 rounded-2xl text-base text-gray-700 text-left relative overflow-hidden"
-                          >
-                            <div className="absolute top-0 left-0 w-1 h-full bg-green-500"></div>
-                            <p className="font-black text-green-600 mb-3 flex items-center gap-2 uppercase tracking-tighter italic">
-                              <Sparkles size={16} /> Jawaban Edukasi:
-                            </p>
-                            <p className="leading-relaxed text-gray-800">{challenge.answer}</p>
-                          </motion.div>
-                        </details>
-
-                        <button 
-                          onClick={() => setShowChallengeModal(false)}
-                          className="w-full py-5 bg-gradient-to-r from-red-500 to-red-600 text-white font-black text-lg uppercase tracking-[0.2em] rounded-2xl shadow-lg hover:shadow-red-500/50 hover:scale-[1.02] active:scale-95 transition-all"
-                        >
-                          Selesaikan Misi
-                        </button>
-
-                        <button 
-                          onClick={() => setShowChallengeModal(false)}
-                          className="text-gray-400 hover:text-gray-600 text-xs font-bold uppercase tracking-widest transition-all"
-                        >
-                          Kembali ke Peta
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Sidebar Info */}
-        <div className="w-full lg:w-80 bg-white border-l border-black p-6 space-y-6 overflow-y-auto">
-          <div className="gen-card p-5 bg-red-50 border border-red-100 rounded-2xl shadow-sm">
-            <div className="flex items-center gap-3 mb-4">
-              <span className="text-4xl">{currentData?.flag}</span>
-              <div>
-                <h3 className="text-lg font-black text-black italic tracking-tighter">{selectedCountry}</h3>
-                <p className="text-[10px] text-red-500 font-bold uppercase tracking-widest">{selectedContinent}</p>
-              </div>
-            </div>
-            
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center shrink-0 border border-red-200">
-                  <Coins size={16} className="text-red-500" />
-                </div>
-                <div>
-                  <p className="text-[10px] text-gray-500 font-bold uppercase">Mata Uang</p>
-                  <p className="text-xs text-black font-medium">{currentData?.currency}</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center shrink-0 border border-red-200">
-                  <Landmark size={16} className="text-red-500" />
-                </div>
-                <div>
-                  <p className="text-[10px] text-gray-500 font-bold uppercase">Karakteristik Utama</p>
-                  <p className="text-xs text-black font-medium leading-relaxed">{currentData?.characteristic}</p>
-                </div>
-              </div>
-            </div>
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden flex flex-col">
+      {/* Header Standar Website (Bersih, Tanpa AI Slop) */}
+      <div className="px-6 py-4 bg-white border-b border-gray-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+            <Globe size={20} />
           </div>
-
-          <div className="space-y-3">
-            <h4 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
-               Titik Eksplorasi ({pinsToDisplay.length})
-            </h4>
-            <div className="grid grid-cols-1 gap-2">
-              {pinsToDisplay.map(pin => (
-                <button
-                  key={pin.name}
-                  onClick={() => {
-                    setActivePin(pin);
-                    setChallenge(null);
-                  }}
-                  className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left shadow-sm ${activePin?.name === pin.name ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-blue-400 hover:text-blue-600'}`}
-                >
-                  <span className="text-xs font-bold">{pin.name}</span>
-                  <ChevronRight size={14} />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl">
-            <p className="text-[10px] text-blue-600 font-bold uppercase mb-1 flex items-center gap-1"><Compass size={12} /> Tips Petualang</p>
-            <p className="text-[10px] text-gray-600 leading-relaxed italic">
-              Klik pada pin biru di peta vektor atau gunakan daftar di atas untuk melompat langsung dan melihat detail unik dari setiap lokasi bersejarah di {selectedCountry}.
+          <div>
+            <h2 className="text-lg font-bold text-gray-900 tracking-tight">Adventure Journey</h2>
+            <p className="text-xs text-gray-500">
+              Peta eksplorasi budaya, geografi Nusantara &amp; dunia dengan kuis misi interaktif untuk kelas.
             </p>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Switch Nusantara vs Dunia */}
+          <div className="inline-flex rounded-xl bg-gray-100 p-1 border border-gray-200">
+            <button
+              type="button"
+              onClick={() => handleScopeSwitch('nusantara')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                mapScope === 'nusantara'
+                  ? 'bg-white text-blue-700 shadow-sm border border-gray-200'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Jelajah Nusantara
+            </button>
+            <button
+              type="button"
+              onClick={() => handleScopeSwitch('dunia')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                mapScope === 'dunia'
+                  ? 'bg-white text-blue-700 shadow-sm border border-gray-200'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Jelajah Dunia
+            </button>
+          </div>
+
+          {/* Jenjang Murid */}
+          <select
+            value={eduLevel}
+            onChange={e => setEduLevel(e.target.value as 'SD' | 'SMP' | 'SMA')}
+            aria-label="Pilih Jenjang Murid"
+            className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-800 focus:border-blue-500 outline-none"
+          >
+            <option value="SD">Jenjang: SD</option>
+            <option value="SMP">Jenjang: SMP</option>
+            <option value="SMA">Jenjang: SMA/SMK</option>
+          </select>
+
+          {/* Status Paspor Penjelajah */}
+          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+            <Award size={14} className="text-emerald-600" />
+            <span>{passport.stamps.length} Stempel · {passport.xp} XP</span>
+          </div>
+
+          {/* Tombol Audio */}
+          <button
+            type="button"
+            onClick={toggleMute}
+            title={muted ? 'Nyalakan Efek Suara' : 'Matikan Efek Suara'}
+            className="p-2 rounded-xl bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+          >
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </button>
+        </div>
       </div>
+
+      {/* Sub-toolbar: Filter Wilayah, Daerah Kustom, Mode Bermain, & Cetak */}
+      <div className="px-6 py-3 bg-gray-50 border-b border-gray-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {mapScope === 'dunia' ? (
+            <>
+              <select
+                value={selectedContinent}
+                onChange={handleContinentChange}
+                className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-800 focus:border-blue-500 outline-none"
+              >
+                {continents.map(c => (
+                  <option key={c} value={c}>Benua: {c}</option>
+                ))}
+              </select>
+              <select
+                value={selectedCountry}
+                onChange={handleCountryChange}
+                className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-800 focus:border-blue-500 outline-none"
+              >
+                {countries.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <form onSubmit={handleCustomRegionExplore} className="flex items-center gap-2">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={customRegionInput}
+                  onChange={e => setCustomRegionInput(e.target.value)}
+                  placeholder="Eksplorasi daerah kustom (mis. Kutai, Toraja, Aceh)..."
+                  className="bg-white border border-gray-200 rounded-xl pl-8 pr-3 py-2 text-xs text-gray-900 placeholder:text-gray-400 focus:border-blue-500 outline-none w-64 sm:w-72"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isGenerating || !customRegionInput.trim()}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                Jelajahi
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl bg-white p-1 border border-gray-200">
+            <button
+              type="button"
+              onClick={() => {
+                gameAudio.click();
+                setPlayMode('explore');
+                setGuessStatus('idle');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                playMode === 'explore' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Mode Eksplorasi
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPlayMode('guess');
+                startGuessGame();
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+                playMode === 'guess' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <HelpCircle size={13} /> Tebak Lokasi
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handlePrintWorksheet}
+            className="px-3 py-2 rounded-xl bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+          >
+            <Printer size={14} /> Cetak Lembar Murid
+          </button>
+
+          {passport.stamps.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Reset seluruh stempel dan XP Paspor Penjelajah?')) {
+                  setPassport({ stamps: [], xp: 0 });
+                }
+              }}
+              title="Reset Paspor"
+              className="p-2 rounded-xl bg-white border border-gray-200 hover:bg-red-50 hover:text-red-600 text-gray-500 transition-colors"
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Area: Map + Sidebar */}
+      <div className="flex-1 flex flex-col lg:flex-row min-h-[600px]">
+        {/* Map Stage */}
+        <div className="flex-1 relative bg-white p-4 md:p-6 flex flex-col gap-4">
+          {/* Banner Mode Tebak Lokasi (Jika Aktif) */}
+          {playMode === 'guess' && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="space-y-2 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                    Tantangan Proyektor Kelas — Tebak Lokasi di Peta
+                  </span>
+                  {guessStatus === 'playing' && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white border border-blue-200 text-blue-700">
+                      Bonus: {revealedClues === 1 ? '150 XP' : revealedClues === 2 ? '100 XP' : '50 XP'}
+                    </span>
+                  )}
+                </div>
+                <ol className="list-decimal list-inside text-xs text-gray-800 space-y-1">
+                  {guessClues.slice(0, revealedClues).map((clue, idx) => (
+                    <li key={idx} className="leading-relaxed">{clue}</li>
+                  ))}
+                </ol>
+                {guessStatus === 'wrong' && (
+                  <p className="text-xs font-semibold text-red-600">
+                    Bukan {lastWrongName}. Coba perhatikan petunjuknya dan klik lokasi lain di peta!
+                  </p>
+                )}
+                {guessStatus === 'won' && guessTarget && (
+                  <p className="text-xs font-bold text-emerald-700">
+                    Tepat sekali! Jawabannya adalah {guessTarget.name}. Stempel Paspor berhasil ditambahkan.
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {guessStatus === 'playing' && revealedClues < guessClues.length && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gameAudio.click();
+                      setRevealedClues(prev => Math.min(guessClues.length, prev + 1));
+                    }}
+                    className="px-3 py-2 rounded-lg bg-white border border-blue-200 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors"
+                  >
+                    Buka Petunjuk {revealedClues + 1}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={startGuessGame}
+                  className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                >
+                  {guessStatus === 'won' ? 'Soal Berikutnya' : 'Acak Soal Baru'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Vector Map Canvas */}
+          <div className="relative w-full flex-1 min-h-[420px] bg-slate-100 rounded-xl border border-gray-200 overflow-hidden">
+            <ComposableMap
+              projection="geoMercator"
+              projectionConfig={{ scale: 150 }}
+              className="w-full h-full"
+            >
+              <ZoomableGroup
+                center={currentData?.center || [118, -2]}
+                zoom={currentData?.zoom || 4}
+                minZoom={1}
+                maxZoom={16}
+              >
+                <Geographies geography={geoUrl}>
+                  {({ geographies }) =>
+                    geographies.map(geo => (
+                      <Geography
+                        key={geo.rsmKey}
+                        geography={geo}
+                        fill="#e2e8f0"
+                        stroke="#ffffff"
+                        strokeWidth={0.6}
+                        style={{
+                          default: { outline: 'none' },
+                          hover: { fill: '#cbd5e1', outline: 'none' },
+                          pressed: { fill: '#94a3b8', outline: 'none' },
+                        }}
+                      />
+                    ))
+                  }
+                </Geographies>
+                {pinsToDisplay.map(pin => {
+                  const isStamped = passport.stamps.includes(stampKey(selectedCountry, pin.name));
+                  const isSelected = activePin?.name === pin.name;
+                  const pinFill = isSelected ? '#dc2626' : isStamped ? '#059669' : '#2563eb';
+                  return (
+                    <Marker
+                      key={pin.name}
+                      coordinates={pin.coordinates}
+                      onClick={() => handlePinInteraction(pin)}
+                    >
+                      <g className="cursor-pointer">
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={isSelected ? 5.5 : 4.2}
+                          fill={pinFill}
+                          stroke="#ffffff"
+                          strokeWidth={1.6}
+                        />
+                        <text
+                          textAnchor="middle"
+                          y={-9}
+                          style={{
+                            fontFamily: 'system-ui, sans-serif',
+                            fill: '#0f172a',
+                            fontSize: '7.5px',
+                            fontWeight: 700,
+                            pointerEvents: 'none',
+                          }}
+                        >
+                          {isStamped ? `✓ ${pin.name}` : pin.name}
+                        </text>
+                      </g>
+                    </Marker>
+                  );
+                })}
+              </ZoomableGroup>
+            </ComposableMap>
+
+            {/* Legend Peta */}
+            <div className="absolute bottom-3 left-3 bg-white/95 border border-gray-200 rounded-lg px-3 py-1.5 flex items-center gap-3 text-[11px] text-gray-600 shadow-sm">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" /> Belum Selesai</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Stempel Paspor</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-600 inline-block" /> Dipilih</span>
+            </div>
+
+            {/* Active Pin Detail Panel */}
+            {activePin && (
+              <div className="absolute right-3 top-3 bottom-3 w-[calc(100%-24px)] sm:w-80 bg-white border border-gray-200 rounded-xl shadow-lg z-30 flex flex-col overflow-hidden">
+                <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MapPin size={16} className="text-blue-600 shrink-0" />
+                    <h4 className="text-sm font-bold text-gray-900 truncate">{activePin.name}</h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActivePin(null)}
+                    className="p-1 text-gray-500 hover:text-gray-900 rounded-lg hover:bg-gray-200/70"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
+                  <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                      Deskripsi Singkat
+                    </div>
+                    <p className="text-gray-800 leading-relaxed">{activePin.characteristic}</p>
+                  </div>
+
+                  {activePin.details ? (
+                    <div className="space-y-2">
+                      {[
+                        { label: 'Adat & Budaya', value: activePin.details.adatBudaya },
+                        { label: 'Makanan Khas', value: activePin.details.makananKhas },
+                        { label: 'Pakaian Adat', value: activePin.details.pakaian },
+                        { label: 'Senjata Tradisional', value: activePin.details.senjataTradisional },
+                        { label: 'Bahasa', value: activePin.details.bahasa },
+                        { label: 'Kearifan Lokal', value: activePin.details.kearifanLokal },
+                      ].map(
+                        (item, idx) =>
+                          item.value &&
+                          item.value !== '-' && (
+                            <div key={idx} className="p-2.5 bg-white rounded-lg border border-gray-200">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 mb-0.5">
+                                {item.label}
+                              </div>
+                              <p className="text-gray-700 leading-relaxed">{item.value}</p>
+                            </div>
+                          )
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-lg bg-blue-50 border border-blue-100 text-blue-800">
+                      Klik tombol di bawah agar AI menyiapkan profil budaya lengkap beserta 3 soal misi untuk {activePin.name}.
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 border-t border-gray-200 bg-gray-50 space-y-2">
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => fetchPinDetailsAndQuiz(activePin, true)}
+                    className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  >
+                    {isGenerating ? <Loader2 size={15} className="animate-spin" /> : <Target size={15} />}
+                    Mulai Misi Kuis ({eduLevel})
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Sidebar Informasi Negara & Daftar Wilayah */}
+        <div className="w-full lg:w-80 bg-gray-50 border-t lg:border-t-0 lg:border-l border-gray-200 p-5 space-y-5 overflow-y-auto">
+          <div className="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
+            <div className="flex items-center gap-3">
+              <span className="text-3xl">{currentData?.flag}</span>
+              <div>
+                <h3 className="text-base font-bold text-gray-900 leading-tight">{selectedCountry}</h3>
+                <p className="text-[11px] text-gray-500 font-medium">{selectedContinent}</p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t border-gray-100 text-xs">
+              <div className="flex items-start gap-2.5">
+                <Coins size={15} className="text-blue-600 mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-gray-500">Mata Uang</div>
+                  <div className="text-gray-800 font-medium">{currentData?.currency}</div>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Landmark size={15} className="text-blue-600 mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-gray-500">Karakteristik</div>
+                  <div className="text-gray-700 leading-relaxed">{currentData?.characteristic}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Progress Paspor Negara Ini */}
+            <div className="pt-2 border-t border-gray-100">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-gray-600 mb-1">
+                <span>Progres Stempel</span>
+                <span className="text-emerald-700">{countryCompletedCount} / {pinsToDisplay.length}</span>
+              </div>
+              <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-600 transition-all"
+                  style={{
+                    width: `${pinsToDisplay.length ? (countryCompletedCount / pinsToDisplay.length) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+              Daftar Wilayah ({pinsToDisplay.length})
+            </h4>
+            <div className="space-y-1.5">
+              {pinsToDisplay.map(pin => {
+                const isStamped = passport.stamps.includes(stampKey(selectedCountry, pin.name));
+                const isSelected = activePin?.name === pin.name;
+                return (
+                  <button
+                    key={pin.name}
+                    type="button"
+                    onClick={() => handlePinInteraction(pin)}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-left text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'bg-blue-50 border-blue-600 text-blue-700'
+                        : 'bg-white border-gray-200 text-gray-700 hover:border-blue-300'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      {isStamped ? (
+                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                      ) : (
+                        <MapPin size={14} className="text-gray-400 shrink-0" />
+                      )}
+                      <span className="truncate">{pin.name}</span>
+                    </span>
+                    <ChevronRight size={14} className="shrink-0 opacity-60" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-3.5 bg-white border border-gray-200 rounded-xl text-[11px] text-gray-600 leading-relaxed">
+            <div className="font-bold text-gray-800 mb-1 flex items-center gap-1.5">
+              <Compass size={13} className="text-blue-600" /> Panduan Kelas
+            </div>
+            Klik pin di peta atau daftar wilayah untuk membuka materi &amp; Misi Kuis 3 soal, atau aktifkan{' '}
+            <strong>Mode Tebak Lokasi</strong> untuk permainan tebak peta bersama murid di proyektor.
+          </div>
+        </div>
+      </div>
+
+      {/* Modal Kuis Misi Pilihan Ganda (Standar Bersih Tanpa AI Slop) */}
+      {showQuizModal && (
+        <div
+          onClick={() => setShowQuizModal(false)}
+          className="fixed inset-0 z-[100] bg-gray-900/50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-xl bg-white rounded-2xl border border-gray-200 shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  Misi Eksplorasi: {activePin?.name}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  {selectedCountry} · Jenjang {eduLevel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuizModal(false)}
+                className="p-1.5 text-gray-500 hover:text-gray-900 rounded-lg hover:bg-gray-200/70"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5">
+              {isGenerating ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-3 text-center">
+                  <Loader2 size={32} className="animate-spin text-blue-600" />
+                  <p className="text-sm font-medium text-gray-700">
+                    Menyiapkan 3 soal misi geografi &amp; budaya ({eduLevel})...
+                  </p>
+                </div>
+              ) : quizFinished ? (
+                <div className="py-6 text-center space-y-4">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                    <Award size={28} />
+                  </div>
+                  <div>
+                    <h4 className="text-lg font-bold text-gray-900">Misi Selesai!</h4>
+                    <p className="text-sm text-gray-600 mt-1">
+                      Skor benar: <strong>{quizCorrectCount} dari {quizQuestions.length} soal</strong> · Stempel Paspor{' '}
+                      <strong>{activePin?.name}</strong> berhasil diraih.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={handlePrintWorksheet}
+                      className="px-4 py-2.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <Printer size={14} /> Cetak Lembar Eksplorasi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowQuizModal(false)}
+                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                    >
+                      Kembali ke Peta
+                    </button>
+                  </div>
+                </div>
+              ) : quizQuestions[quizIndex] ? (
+                <>
+                  <div className="flex items-center justify-between text-xs font-semibold text-gray-500">
+                    <span>Soal {quizIndex + 1} dari {quizQuestions.length}</span>
+                    <span>Benar: {quizCorrectCount}</span>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-sm font-semibold text-gray-900 leading-relaxed">
+                    {quizQuestions[quizIndex].question}
+                  </div>
+
+                  <div className="space-y-2">
+                    {quizQuestions[quizIndex].options.map((opt, idx) => {
+                      const isPicked = selectedAnswer === idx;
+                      const isCorrect = idx === quizQuestions[quizIndex].correctIndex;
+                      let btnStyle = 'bg-white border-gray-200 text-gray-800 hover:border-blue-400 hover:bg-blue-50/40';
+                      if (selectedAnswer !== null) {
+                        if (isCorrect) {
+                          btnStyle = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold';
+                        } else if (isPicked) {
+                          btnStyle = 'bg-red-50 border-red-400 text-red-900';
+                        } else {
+                          btnStyle = 'bg-gray-50 border-gray-200 text-gray-400';
+                        }
+                      }
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={selectedAnswer !== null}
+                          onClick={() => handleAnswerOption(idx)}
+                          className={`w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-3 transition-colors ${btnStyle}`}
+                        >
+                          <span>
+                            <strong className="mr-2">{String.fromCharCode(65 + idx)}.</strong>
+                            {opt}
+                          </span>
+                          {selectedAnswer !== null && isCorrect && (
+                            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                          )}
+                          {selectedAnswer !== null && isPicked && !isCorrect && (
+                            <XCircle size={16} className="text-red-500 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {selectedAnswer !== null && (
+                    <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 leading-relaxed">
+                      <strong className="block mb-1">Pembahasan:</strong>
+                      {quizQuestions[quizIndex].explanation}
+                    </div>
+                  )}
+
+                  {selectedAnswer !== null && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleNextQuizStep}
+                        className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                      >
+                        {quizIndex + 1 < quizQuestions.length ? 'Soal Berikutnya →' : 'Lihat Hasil & Ambil Stempel'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="py-8 text-center text-xs text-gray-500">
+                  Soal misi belum tersedia. Tutup dan coba lagi.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
