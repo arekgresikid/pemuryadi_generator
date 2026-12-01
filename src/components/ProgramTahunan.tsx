@@ -7,6 +7,8 @@ import PrintSupportModal from './PrintSupportModal';
 import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, universalPrint } from '../utils/print';
+import { exportHtmlToDocx } from '../utils/exportDocx';
+import toast from 'react-hot-toast';
 import AIAssistedInput from './AIAssistedInput';
 import DOMPurify from 'dompurify';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -178,7 +180,7 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
       universalPrint(`
         ${useLogo && logoUrl ? `<div style="text-align: center; margin-bottom: 20px;"><img src="${logoUrl}" style="height: 80px; width: auto;" alt="Logo"/></div>` : ''}
             ${printContent}
-            ${getWatermarkHtml(profile?.role)}
+            ${getWatermarkHtml(profile)}
       `, 'Print Program Tahunan');
     }
   };
@@ -375,14 +377,22 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
                   <FileText size={16} /> Preview Dokumen
                 </span>
                 {resultHtml && (
-                  <div className="flex flex-col items-end gap-1">
-                    <button onClick={() => setIsPrintModalOpen(true)} className="px-4 py-1.5 bg-orange-600 hover:bg-orange-700 text-black text-sm font-medium rounded-lg flex items-center gap-2 transition-colors">
-                      <Printer size={16} /> Cetak Dokumen
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => {
+                        exportHtmlToDocx(resultHtml, `Program_Tahunan_${formData.mapel || 'Kurikulum'}`, {
+                          title: `Program Tahunan ${formData.tahunAjaran}`,
+                          profile,
+                        });
+                        toast.success('File Word Program Tahunan (.docx) berhasil diunduh!');
+                      }}
+                      className="px-3.5 py-1.5 bg-[#2b579a] hover:bg-blue-900 text-white text-sm font-medium rounded-lg flex items-center gap-2 transition-colors"
+                    >
+                      <FileText size={16} /> Unduh Word (.docx)
                     </button>
-                    <p className="text-[9px] text-slate-600 italic text-right">
-                      * Gunakan Chrome di Desktop untuk hasil terbaik. Di mobile, gunakan "Simpan sebagai PDF".<br/>
-                      * Jangan lupa support saya agar makin berusaha dalam memperbaiki website ini.
-                    </p>
+                    <button onClick={() => setIsPrintModalOpen(true)} className="px-4 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-sm font-medium rounded-lg flex items-center gap-2 transition-colors">
+                      <Printer size={16} /> Cetak / PDF
+                    </button>
                   </div>
                 )}
               </div>

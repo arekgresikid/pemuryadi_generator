@@ -1,14 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { cpData, pabProfilPelajar, mapelNames, modelNames, educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT, DIMENSI_PROFIL_LULUSAN } from '../constants';
+import { cpData, pabProfilPelajar, mapelNames, modelNames, educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT, DIMENSI_PROFIL_LULUSAN, getSchoolContextPrompt } from '../constants';
 import { GoogleGenAI, Type } from '../lib/genai';
 import { buildAdministrationSkillPrompt } from '../lib/skills/administrationSkillLoader';
 import PrintSupportModal from './PrintSupportModal';
 import AIVisualGenerator from './AIVisualGenerator';
 import PDFRemixUpload from './PDFRemixUpload';
-import { BookOpen, CheckCircle, Plus, Minus, Download, Save, User , Trash2, Settings, ChevronDown, ChevronUp, Printer, FileText } from 'lucide-react';
+import RegulasiBadge from './RegulasiBadge';
+import { BookOpen, CheckCircle, Plus, Minus, Download, Save, User , Trash2, Settings, ChevronDown, ChevronUp, Printer, FileText, ArrowRight } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
+import { exportHtmlToDocx } from '../utils/exportDocx';
+import { navigateWithWorkflowHandoff } from '../utils/workflowBridge';
+import toast from 'react-hot-toast';
 import AIAssistedInput from './AIAssistedInput';
 import AIAssistedTextarea from './AIAssistedTextarea';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -235,7 +239,7 @@ Konteks Kurikulum Merdeka & Pedagogi (SANGAT PENTING):
    - Terapkan 3 prinsip Permendikdasmen No. 1/2026 (Berkesadaran, Bermakna, Menggembirakan) dan pengalaman belajar Memahami, Mengaplikasikan, Merefleksikan.
    - Integrasikan TPACK dan elemen STEAM secara kontekstual untuk melatih penalaran kritis, kreativitas, dan pemecahan masalah murid.
 4. Dimensi Profil Lulusan (Permendikdasmen No. 10/2025): Pilih 2–4 dimensi yang paling relevan dari 8 Dimensi Profil Lulusan (${DIMENSI_PROFIL_LULUSAN.join(', ')}).
-${formatPerangkat === 'kemenag' ? `5. ${KEMENAG_PANCA_CINTA_PROMPT}` : ''}
+${formatPerangkat === 'kemenag' ? `5. ${KEMENAG_PANCA_CINTA_PROMPT}` : ''}${getSchoolContextPrompt()}
 
 Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian terisi secara otomatis dan komprehensif mengacu pada regulasi resmi Kemendikdasmen & Kemenag 2025–2026 serta WAJIB memakai istilah "Murid" (bukan "siswa" atau "peserta didik"):
 {
@@ -427,7 +431,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
             </style>
       </head>
       <body>
-          <div class="watermark">PEMURYADI - MAJU PENDIDIKAN INDONESIA</div>
+          ${getWatermarkHtml(profile)}
           <div class="content-wrapper">
               <div class="header" style="position: relative; text-align: center; margin-bottom: 25px; border-bottom: 3px double #000; padding-bottom: 10px;">
                   ${useLogo && logoUrl ? `<img src="${logoUrl}" style="position: absolute; left: 0; top: 0; height: 80px; width: auto;" alt="Logo"/>` : ''}
@@ -580,17 +584,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                   </div>
               </div>` : ''}
 
-              <div class="support-footer">
-                  <p>Dokumen ini dihasilkan secara otomatis oleh <strong>Modul Ajar Generator - Pemuryadi</strong></p>
-                  <p>Maju Pendidikan Indonesia &copy; ${new Date().getFullYear()}</p>
-                  <p style="margin-top: 10px; font-style: italic;">"Dukungan Anda sangat berarti bagi kami untuk terus mengembangkan platform ini secara gratis."</p>
-                  <div class="support-links">
-                      <span>Saweria: saweria.co/pemuryadi</span>
-                      <span>FB/IG/TikTok: @p.e.muryadi</span>
-                  </div>
-              </div>
           </div>
-          ${getWatermarkHtml(profile?.role)}
           <script>
             setTimeout(() => {
               window.print();
@@ -600,6 +594,73 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
       </html>
     `);
     printWindow.document.close();
+  };
+
+  const downloadWord = () => {
+    if (!result) return;
+    const rubrikRows = result.rubrikItems?.map((r: any) =>
+      `<tr><td>${r.aspek || '-'}</td><td>${r.score || '-'}</td><td>${r.deskripsi || '-'}</td></tr>`
+    ).join('') || '';
+    const html = `
+      <h1>MODUL AJAR / RENCANA PELAKSANAAN PEMBELAJARAN (RPP)</h1>
+      <p>${result.namaSekolah || 'Satuan Pendidikan'} — Tahun Ajaran ${result.tahunAjaran || '-'}</p>
+      <h2>1. INFORMASI UMUM</h2>
+      <table>
+        <tr><th>Komponen</th><th>Keterangan</th></tr>
+        <tr><td>Nama Penyusun</td><td>${result.namaGuru || '-'} (${result.jenisNipGuru || 'NIP'}: ${result.nip || '-'})</td></tr>
+        <tr><td>Kepala Sekolah</td><td>${result.kepalaSekolah || '-'} (${result.jenisNipKepalaSekolah || 'NIP'}: ${result.nipKepalaSekolah || '-'})</td></tr>
+        <tr><td>Satuan Pendidikan</td><td>${result.namaSekolah || '-'} (${result.jenisSekolah || 'Negeri'})</td></tr>
+        <tr><td>Jenjang / Kelas / Fase</td><td>${result.jenjangLabel} / ${result.kelasLabel} / ${result.faseLabel}</td></tr>
+        <tr><td>Semester / Tahun Ajaran</td><td>${result.semester} / ${result.tahunAjaran}</td></tr>
+        <tr><td>Mata Pelajaran</td><td>${result.mapelName}</td></tr>
+        <tr><td>Topik / Materi</td><td>${result.topik || '-'}</td></tr>
+        <tr><td>Alokasi Waktu</td><td>${result.waktu || '-'}</td></tr>
+        <tr><td>Model Pembelajaran</td><td>${result.modelName || '-'}</td></tr>
+      </table>
+      <h3>Capaian Pembelajaran</h3>
+      <p>${result.capaianPembelajaran || '-'}</p>
+      <h3>Dimensi Profil Lulusan (Permendikdasmen No. 10/2025)</h3>
+      <ul>${(result.profilPelajar || []).map((pp: string) => `<li>${pp}</li>`).join('')}</ul>
+      <h3>Sarana dan Prasarana</h3>
+      <ul>${(result.sumberBelajar || []).map((sb: string) => `<li>${sb}</li>`).join('')}</ul>
+      <h2>2. KOMPONEN INTI</h2>
+      <h3>Tujuan Pembelajaran</h3>
+      <ol>${(result.tujuanPembelajaran || []).map((tp: string) => `<li>${tp}</li>`).join('')}</ol>
+      <h3>Kegiatan Pembelajaran</h3>
+      <h4>A. Kegiatan Pendahuluan</h4>
+      ${parseMarkdown(result.kegiatanPembelajaran?.pembuka || '-')}
+      <h4>B. Kegiatan Inti</h4>
+      ${parseMarkdown(result.kegiatanPembelajaran?.inti || '-')}
+      <h4>C. Kegiatan Penutup</h4>
+      ${parseMarkdown(result.kegiatanPembelajaran?.penutup || '-')}
+      <h3>Asesmen / Rubrik Penilaian</h3>
+      <table><tr><th>Aspek Penilaian</th><th>Skor</th><th>Deskripsi</th></tr>${rubrikRows}</table>
+      <h2>3. LAMPIRAN</h2>
+      <h3>Ringkasan Materi</h3>
+      ${parseMarkdown(result.ringkasanMateri || '-')}
+      <h3>Contoh Penerapan di Kehidupan Nyata</h3>
+      ${parseMarkdown(result.contohNyata || '-')}
+    `;
+    exportHtmlToDocx(html, `Modul_Ajar_${result.mapelName || 'Kurikulum'}`, {
+      title: `Modul Ajar - ${result.mapelName || ''}`,
+      profile,
+    });
+    toast.success('File Word Modul Ajar (.docx) berhasil diunduh!');
+  };
+
+  const handleContinueTo = (targetTab: 'worksheet' | 'buat-soal' | 'kktp') => {
+    if (!result) return;
+    navigateWithWorkflowHandoff(targetTab, {
+      source: 'Modul Ajar',
+      jenjang: formData.jenjang,
+      fase: formData.fase,
+      kelas: formData.kelas,
+      semester: formData.semester,
+      mapel: formData.mapel,
+      topik: result.topik || formData.topik,
+      tujuanPembelajaran: Array.isArray(result.tujuanPembelajaran) ? result.tujuanPembelajaran : [],
+      ringkasanMateri: result.ringkasanMateri || '',
+    });
   };
 
   return (
@@ -988,6 +1049,10 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
                   class: phaseClassMap[formData.jenjang]?.classes[formData.fase]?.find(c => c.id === formData.kelas)?.label || formData.kelas,
                 }}
               />
+              <RegulasiBadge
+                mapel={formData.mapel}
+                isKemenag={formatPerangkat === 'kemenag'}
+              />
               <div className="bg-gradient-to-r from-teal-500/20 to-cyan-500/20 rounded-xl p-6 border border-teal-500/30 text-center shadow-inner">
                 <h3 className="text-xl font-bold text-black mb-2 tracking-wide">MODUL AJAR</h3>
                 <h4 className="text-teal-400 font-medium">{result.mapelName}</h4>
@@ -1110,16 +1175,52 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua bagian t
               </div>
 
               <div className="space-y-4">
-                <button 
-                  onClick={() => setIsPrintModalOpen(true)} 
-                  className="w-full py-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-black font-bold text-lg transition-all shadow-lg flex items-center justify-center gap-2"
-                >
-                  <span>🖨️</span> Print / Download PDF
-                </button>
-                <p className="text-[10px] text-gray-500 italic text-center">
-                  * Gunakan Chrome di Desktop untuk hasil terbaik. Di mobile, gunakan "Simpan sebagai PDF".<br/>
-                  * Jangan lupa support saya agar makin berusaha dalam memperbaiki website ini.
-                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button 
+                    onClick={downloadWord}
+                    className="w-full py-3.5 rounded-xl bg-[#2b579a] hover:bg-blue-900 text-white font-bold text-sm transition-all shadow-md flex items-center justify-center gap-2"
+                  >
+                    <FileText className="w-4 h-4" /> Unduh Word (.docx)
+                  </button>
+                  <button 
+                    onClick={() => setIsPrintModalOpen(true)} 
+                    className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm transition-all shadow-md flex items-center justify-center gap-2"
+                  >
+                    <Printer className="w-4 h-4" /> Cetak / Simpan PDF
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-2.5">
+                  <div className="text-xs font-bold text-indigo-900 uppercase tracking-wider">
+                    Alur Lanjutan — Sekali Isi, Langsung Nyambung
+                  </div>
+                  <p className="text-xs text-indigo-800/90">
+                    Pindah ke dokumen berikutnya dengan mapel, kelas, topik, dan tujuan pembelajaran otomatis terisi:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleContinueTo('worksheet')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition-colors shadow-sm"
+                    >
+                      Lanjut Buat LKPD <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleContinueTo('buat-soal')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition-colors shadow-sm"
+                    >
+                      Lanjut Buat Soal <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleContinueTo('kktp')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition-colors shadow-sm"
+                    >
+                      Lanjut Buat KKTP <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
             </div>

@@ -129,7 +129,7 @@ OUTPUT HANYA KODE HTML (tanpa tag markdown \`\`\`html). Pastikan menggunakan tag
       universalPrint(`
         ${useLogo && logoUrl ? `<div style="text-align: center; margin-bottom: 20px;"><img src="${logoUrl}" style="height: 80px; width: auto;" alt="Logo"/></div>` : ''}
             ${printContent}
-            ${getWatermarkHtml(profile?.role)}
+            ${getWatermarkHtml(profile)}
       `, 'Print Analisis Hari Efektif');
     }
   };

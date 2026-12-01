@@ -85,7 +85,7 @@ export default function Dashboard({
     "Solusi AI cerdas untuk para Pendidik.",
     "Susun Modul Ajar & RPP dalam hitungan detik.",
     "Tingkatkan efisiensi Administrasi Sekolah Anda.",
-    "Analisis kebutuhan belajar siswa lebih mudah.",
+    "Analisis kebutuhan belajar murid lebih mudah.",
     "Satu klik untuk semua dokumen kelas.",
     "Bebaskan waktu Anda untuk lebih fokus mengajar.",
     "Membangun ekosistem pendidikan yang lebih maju."
@@ -180,14 +180,39 @@ export default function Dashboard({
           <p className="text-lg text-gray-500 font-medium italic mb-4 min-h-[28px]">
             {typedText}<span className="animate-pulse inline-block w-[2px] h-[1em] bg-blue-500 ml-1 align-middle"></span>
           </p>
-          <div className="flex flex-wrap gap-4 mt-auto mb-8">
-            <button onClick={() => onTabChange('pricing')} className="bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors px-6 py-3 text-left w-max">
-              <div className="font-bold text-sm mb-1">Operation System: {osName} | RAM: {ramInfo}</div>
-              <div className="text-[9px] font-mono opacity-80 max-w-sm">USER AGENT: {userAgentStr}</div>
+          <div className="flex flex-wrap gap-3 mt-auto mb-5">
+            <button onClick={() => onTabChange('pricing')} className="bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors px-5 py-3 text-left shadow-sm">
+              <div className="font-bold text-sm mb-0.5 flex items-center gap-2">
+                <Zap size={15} className="text-amber-300" />
+                <span>Paket Aktif: {currentTier || 'Free'} · Sisa {profile?.tokens ?? 0} Token</span>
+              </div>
+              <div className="text-[11px] opacity-90">Klik untuk kelola paket atau tambah kuota generate</div>
             </button>
-            <button onClick={onOpenChat} className="px-8 py-3 text-sm font-bold uppercase tracking-widest border border-gray-300 text-blue-500 hover:bg-blue-500 hover:text-white transition-all italic">
-              Consult AI Assistant
+            <button onClick={onOpenChat} className="px-6 py-3 rounded-xl text-sm font-bold uppercase tracking-wider border border-blue-200 bg-blue-50/60 text-blue-600 hover:bg-blue-600 hover:text-white transition-all">
+              Konsultasi Asisten AI
             </button>
+          </div>
+          <div className="pt-4 border-t border-gray-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                Selaras Standar 2025–2026: BSKAP 046/2025 · BKPDM 020/2026 · 8 DPL · Panca Cinta
+              </span>
+              <span className="text-[11px] text-gray-400 font-medium">Akses Cepat Perangkat Ajar</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => onTabChange('modul')} className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-700 border border-gray-200 hover:border-blue-200 transition-colors flex items-center gap-1.5">
+                <FileText size={14} /> Modul Ajar
+              </button>
+              <button onClick={() => onTabChange('deeplearning')} className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gray-50 hover:bg-emerald-50 text-gray-700 hover:text-emerald-700 border border-gray-200 hover:border-emerald-200 transition-colors flex items-center gap-1.5">
+                <Sparkles size={14} /> RPM Mendalam
+              </button>
+              <button onClick={() => onTabChange('buat-soal')} className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gray-50 hover:bg-indigo-50 text-gray-700 hover:text-indigo-700 border border-gray-200 hover:border-indigo-200 transition-colors flex items-center gap-1.5">
+                <Target size={14} /> Buat Soal & TKA
+              </button>
+              <button onClick={() => onTabChange('modul-kokurikuler')} className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gray-50 hover:bg-amber-50 text-gray-700 hover:text-amber-700 border border-gray-200 hover:border-amber-200 transition-colors flex items-center gap-1.5">
+                <Award size={14} /> Modul Kokurikuler
+              </button>
+            </div>
           </div>
         </div>
 

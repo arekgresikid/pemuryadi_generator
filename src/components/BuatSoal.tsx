@@ -3,11 +3,14 @@ import toast from 'react-hot-toast';
 import ModelSelector from './ModelSelector';
 
 import { GoogleGenAI, Type } from '../lib/genai';
-import { educationLevels, phaseClassMap, subjectsByLevel, cpData, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, cpData, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, getSchoolContextPrompt } from '../constants';
 import { TKA_LITERASI_CONFIG, TKA_NUMERASI_CONFIG, TKA_SMA_PILIHAN_SUBJECTS, getTKALiterasiConfig, getTKANumerasiConfig, getTKABahasaInggrisConfig, getTKAPilihanConfig, getTKAConfigBySubtype, buildTKAMatriksText } from '../data/tkaData';
 import { Loader2, FileText, List, Printer, AlertTriangle, Lightbulb, Sparkles, Save , Trash2, CheckCircle, ChevronDown, Copy, Check, Info, Image as ImageIcon, AlertCircle, RefreshCw, BookOpen, Calculator, Globe, Landmark } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
+import { exportHtmlToDocx } from '../utils/exportDocx';
+import { consumeWorkflowHandoff } from '../utils/workflowBridge';
+import RegulasiBadge from './RegulasiBadge';
 import PrintSupportModal from './PrintSupportModal';
 import AIAssistedInput from './AIAssistedInput';
 import AIAssistedTextarea from './AIAssistedTextarea';
@@ -132,6 +135,26 @@ export default function BuatSoal() {
 
   const [useLogo, setUseLogo] = useLocalStorage<boolean>('BuatSoal_useLogo', false);
   const [logoUrl, setLogoUrl] = useLocalStorage<string | null>('BuatSoal_logoUrl', null);
+
+  useEffect(() => {
+    const handoff = consumeWorkflowHandoff('buat-soal');
+    if (handoff) {
+      const normJenjang = handoff.jenjang ? normalizeJenjang(handoff.jenjang) : '';
+      setFormData(prev => ({
+        ...prev,
+        jenjang: normJenjang || prev.jenjang,
+        fase: handoff.fase || prev.fase,
+        kelas: handoff.kelas || prev.kelas,
+        semester: handoff.semester || prev.semester,
+        mapel: handoff.mapel || prev.mapel,
+        topik: handoff.topik || prev.topik,
+        materi: handoff.topik || prev.materi,
+        indikator: handoff.tujuanPembelajaran?.length ? handoff.tujuanPembelajaran.join('; ') : prev.indikator,
+        tipeUjian: 'Ujian Biasa',
+      }));
+      toast.success(`Data dari ${handoff.source} otomatis terisi ke Generator Soal!`);
+    }
+  }, []);
 
   const handleBentukSoalChange = (bentuk: string) => {
     let current = [...formData.bentukSoal];
@@ -563,7 +586,7 @@ export default function BuatSoal() {
       let mapelLabel = baseMapelLabel;
       let cp = getCP();
 
-      const headerStandardPrompt = `${KEMENDIKDASMEN_STANDARD_HEADER}\nRujukan Resmi Asesmen Nasional/TKA: Permendikdasmen No. 9 Tahun 2025, Perka BSKAP No. 045/H/AN/2025 (SMA/MA/SMK), dan Perka BSKAP No. 047/H/AN/2025 (SD/MI & SMP/MTs).`;
+      const headerStandardPrompt = `${KEMENDIKDASMEN_STANDARD_HEADER}\nRujukan Resmi Asesmen Nasional/TKA: Permendikdasmen No. 9 Tahun 2025, Perka BSKAP No. 045/H/AN/2025 (SMA/MA/SMK), dan Perka BSKAP No. 047/H/AN/2025 (SD/MI & SMP/MTs).${getSchoolContextPrompt()}`;
 
       if (formData.tipeUjian === 'Other') {
         if (formData.subTipeUjian === 'TKA Literasi') {
@@ -1580,12 +1603,7 @@ Berikan output JSON murni sesuai skema.`;
     if (type === 'kisi-kisi') content = renderKisiKisiPrint();
     else content = renderSoalPrint(type);
 
-    const docFooter = `
-      <div class="exam-footer" style="margin-top: 10px; border-top: 1px solid #bbb; padding-top: 5px; text-align: center; font-size: 8.5pt; line-height: 1.25; color: #555; page-break-inside: avoid; break-inside: avoid;">
-        <div>Dokumen dihasilkan oleh <b>Generator Soal - Pemuryadi</b> · Maju Pendidikan Indonesia &copy; ${new Date().getFullYear()}</div>
-        <div>Saweria: <b>saweria.co/pemuryadi</b> · FB/IG/TikTok: <b>@p.e.muryadi</b></div>
-      </div>
-    `;
+    const docFooter = '';
 
     const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]')).map(el => el.outerHTML).join('\n');
     printWindow.document.write(`
@@ -1746,7 +1764,7 @@ Berikan output JSON murni sesuai skema.`;
           </style>
         </head>
         <body>
-          ${getWatermarkHtml()}
+          ${getWatermarkHtml(profile)}
           <div class="exam-print-root">
             ${content}
             ${docFooter}
@@ -3108,16 +3126,47 @@ Berikan output JSON murni sesuai skema.`;
                       </button>
                     </div>
                   )}
-                  {((activeSubTab === 'kisi-kisi' && resultKisiKisi) || (activeSubTab !== 'kisi-kisi' && resultSoal)) && (
-                    <button
-                      onClick={() => handlePrintClick(activeSubTab as 'kisi-kisi' | 'naskah' | 'kunci' | 'kartu')}
-                      className="px-4 py-2 bg-gray-100 text-gray-900 border border-gray-300 rounded-lg text-sm font-bold hover:bg-slate-200 transition-colors flex items-center gap-2"
-                    >
-                      <Printer size={16} /> Cetak
-                    </button>
+                  {((activeSubTab === 'kisi-kisi' && resultKisiKisi) || (activeSubTab !== 'kisi-kisi' && activeSubTab !== 'live-quiz' && resultSoal)) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const docType = activeSubTab as 'kisi-kisi' | 'naskah' | 'kunci' | 'kartu';
+                          const html = docType === 'kisi-kisi' ? renderKisiKisiPrint() : renderSoalPrint(docType);
+                          if (!html) return;
+                          exportHtmlToDocx(html, `${docType}_${formData.mapel || 'soal'}`, {
+                            title: `${docType.toUpperCase()} - ${formData.mapel || 'Asesmen'}`,
+                            profile,
+                          });
+                          toast.success(`File Word (${docType}.docx) berhasil diunduh!`);
+                        }}
+                        className="px-4 py-2 bg-[#2b579a] text-white rounded-lg text-sm font-bold hover:bg-blue-900 transition-colors flex items-center gap-2 shadow-sm"
+                      >
+                        <FileText size={16} /> Unduh Word (.docx)
+                      </button>
+                      <button
+                        onClick={() => handlePrintClick(activeSubTab as 'kisi-kisi' | 'naskah' | 'kunci' | 'kartu')}
+                        className="px-4 py-2 bg-gray-100 text-gray-900 border border-gray-300 rounded-lg text-sm font-bold hover:bg-slate-200 transition-colors flex items-center gap-2"
+                      >
+                        <Printer size={16} /> Cetak
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
+
+              {(resultKisiKisi || resultSoal) && activeSubTab !== 'live-quiz' && (
+                <div className="mb-4">
+                  <RegulasiBadge
+                    mapel={formData.mapel}
+                    extraCitations={
+                      formData.tipeUjian === 'Other'
+                        ? ['Permendikdasmen No. 9/2025 (TKA)', 'Perka BSKAP 045 & 047/2025']
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
 
               {activeSubTab === 'kisi-kisi' && (
                 resultKisiKisi ? (

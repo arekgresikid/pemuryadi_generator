@@ -67,7 +67,21 @@ Sertakan subjudul (H2) dan poin-poin (bullet points) untuk memudahkan pembacaan.
     }
 
     const data = await response.json();
-    const content = data.choices[0].message.content;
+    const content = (data.choices?.[0]?.message?.content || '').trim();
+
+    const lowerContent = content.toLowerCase();
+    const isErrorContent =
+      !content ||
+      content.length < 300 ||
+      lowerContent.includes("doesn't have enough credits") ||
+      lowerContent.includes('please [top up]') ||
+      lowerContent.includes('top-up?ref=') ||
+      lowerContent.includes('enter.pollinations.ai') ||
+      !content.split('\n').some(line => line.trim().startsWith('# '));
+
+    if (isErrorContent) {
+      throw new Error(`Konten AI tidak valid atau berupa pesan error (panjang: ${content.length} karakter). Artikel dibatalkan agar tidak mencemari blog.`);
+    }
     
     // Tentukan direktori penyimpanan
     const blogDir = path.join(__dirname, '..', 'content', 'blog');

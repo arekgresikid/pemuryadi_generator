@@ -294,7 +294,7 @@ PASTIKAN HANYA MENGEMBALIKAN JSON VALID.`;
             .html-content th { background-color: #f1f5f9; font-weight: bold; }
           </style></head>
       <body>
-          <div class="watermark">PEMURYADI - MAJU PENDIDIKAN INDONESIA</div>
+          ${getWatermarkHtml(profile)}
           <div class="content-wrapper">
               <h1>JURNAL HARIAN PEMBELAJARAN</h1>
               <p style="text-align: center; margin-bottom: 20px;">Kurikulum Merdeka</p>
@@ -357,17 +357,7 @@ PASTIKAN HANYA MENGEMBALIKAN JSON VALID.`;
                       <p>${result.jenisNipGuru || 'NIP'}. ${result.nip || '................................'}</p>
                   </div>
               </div>` : ''}
-              <div class="support-footer">
-                  <p>Dokumen ini dihasilkan secara otomatis oleh <strong>Daily Journal - Pemuryadi</strong></p>
-                  <p>Maju Pendidikan Indonesia &copy; ${new Date().getFullYear()}</p>
-                  <p style="margin-top: 10px; font-style: italic;">"Dukungan Anda sangat berarti bagi kami untuk terus mengembangkan platform ini secara gratis."</p>
-                  <div class="support-links">
-                      <span>Saweria: saweria.co/pemuryadi</span>
-                      <span>FB/IG/TikTok: @p.e.muryadi</span>
-                  </div>
-              </div>
           </div>
-          ${getWatermarkHtml(profile?.role)}
           <script>
             setTimeout(() => {
               window.print();

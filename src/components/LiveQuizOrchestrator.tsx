@@ -78,15 +78,7 @@ export default function LiveQuizOrchestrator({ soalList }: LiveQuizOrchestratorP
     
     const finalScore = Math.round((correct / soalList.length) * 100);
 
-    // Generate fake students scores
-    const fakes = [
-      { name: 'Budi Santoso', score: Math.floor(Math.random() * 40) + 60 },
-      { name: 'Siti Aminah', score: Math.floor(Math.random() * 30) + 70 },
-      { name: 'Andi Pratama', score: Math.floor(Math.random() * 50) + 40 },
-      { name: 'Rina Wijaya', score: Math.floor(Math.random() * 20) + 80 },
-    ];
-    
-    setFakeStudents([{ name: studentName, score: finalScore }, ...fakes]);
+    setFakeStudents([{ name: studentName || 'Peserta Kuis', score: finalScore }]);
     setStatus('results');
   };
 
@@ -97,24 +89,24 @@ export default function LiveQuizOrchestrator({ soalList }: LiveQuizOrchestratorP
           <div className="w-20 h-20 bg-purple-100 rounded-full flex items-center justify-center mb-6">
             <Users size={40} className="text-purple-600" />
           </div>
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">Mulai Live Quiz</h2>
-          <p className="text-gray-500 mb-8">Posisikan layar ini (proyektor) agar terlihat oleh siswa. Mereka dapat bergabung menggunakan Token atau Scan QR Code.</p>
+          <h2 className="text-3xl font-bold text-gray-900 mb-2">Mode Simulasi Kuis Kelas</h2>
+          <p className="text-gray-500 mb-8">Tampilkan layar ini di proyektor untuk simulasi latihan soal interaktif bersama murid di kelas.</p>
           
           <div className="bg-purple-50 border border-purple-200 rounded-2xl p-8 mb-8 w-full">
-            <p className="text-sm font-bold text-purple-600 mb-2 uppercase tracking-widest">KODE TOKEN JOIN</p>
+            <p className="text-sm font-bold text-purple-600 mb-2 uppercase tracking-widest">KODE TOKEN SESI</p>
             <div className="text-6xl font-black text-purple-900 tracking-widest mb-6 font-mono">{token}</div>
             
             <div className="flex justify-center mb-4 bg-white p-4 inline-block rounded-xl border border-purple-100">
                <QRCodeSVG value={`${window.location.origin}/join?token=${token}`} size={150} />
             </div>
-            <p className="text-xs text-purple-600">Scan QR Code untuk bergabung (Simulasi)</p>
+            <p className="text-xs text-purple-600">Mode Simulasi Kuis Lokal (1 Perangkat / Proyektor Kelas)</p>
           </div>
 
           <button
             onClick={handleStartQuiz}
             className="w-full py-4 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-lg transition-all flex items-center justify-center gap-2 shadow-lg"
           >
-            <Play size={24} /> Buka Sesi & Simulasikan Siswa Join
+            <Play size={24} /> Mulai Simulasi Kuis Murid
           </button>
         </div>
       </div>
@@ -321,7 +313,7 @@ export default function LiveQuizOrchestrator({ soalList }: LiveQuizOrchestratorP
                  <h3 className="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2">
                    <BarChart3 className="text-blue-500" /> Distribusi Ketuntasan
                  </h3>
-                 <p className="text-sm text-slate-500 mb-6">Grafik menunjukkan jumlah siswa yang mencapai KKM 75.</p>
+                 <p className="text-sm text-slate-500 mb-6">Grafik menunjukkan jumlah murid yang mencapai KKM 75.</p>
                  
                  <div className="flex-1 min-h-[250px]">
                     <ResponsiveContainer width="100%" height="100%">

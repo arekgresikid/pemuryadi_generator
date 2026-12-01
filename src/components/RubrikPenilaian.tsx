@@ -10,6 +10,7 @@ import AIAssistedInput from './AIAssistedInput';
 import AIAssistedTextarea from './AIAssistedTextarea';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import PDFRemixUpload from './PDFRemixUpload';
+import RegulasiBadge from './RegulasiBadge';
 
 export default function RubrikPenilaian() {
   const { profile } = useAuth();
@@ -358,7 +359,7 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
             .html-content th { background-color: #f1f5f9; font-weight: bold; }
           </style></head>
         <body>
-          ${getWatermarkHtml()}
+          ${getWatermarkHtml(profile)}
           ${content}
           ${docFooter}
           <script>
@@ -558,6 +559,10 @@ Catatan: skor1 sampai skor4 merepresentasikan level dari paling rendah ke paling
                 </button>
               </div>
               
+              <RegulasiBadge
+                mapel={formData.mapel}
+                extraCitations={['PPA Revisi 2025 & Taksonomi SOLO']}
+              />
               <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
                 <div className="p-8 prose prose-slate max-w-none prose-h3:text-indigo-700 prose-h4:text-indigo-600">
                   <h2 className="text-center text-xl font-bold mb-2">{result.judulInstrumen}</h2>

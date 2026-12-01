@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT, getSchoolContextPrompt } from '../constants';
 import { GoogleGenAI, Type } from '../lib/genai';
 import PrintSupportModal from './PrintSupportModal';
 import AIVisualGenerator from './AIVisualGenerator';
 import PDFRemixUpload from './PDFRemixUpload';
-import { BookOpen, CheckCircle, Plus, Minus, Download, Save, Brain, School, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+import RegulasiBadge from './RegulasiBadge';
+import { BookOpen, CheckCircle, Plus, Minus, Download, Save, Brain, School, Trash2, ChevronDown, ChevronUp, FileText, ArrowRight, Printer } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, createPrintWindow } from '../utils/print';
+import { exportHtmlToDocx } from '../utils/exportDocx';
+import { navigateWithWorkflowHandoff } from '../utils/workflowBridge';
+import toast from 'react-hot-toast';
 import AIAssistedInput from './AIAssistedInput';
 import AIAssistedTextarea from './AIAssistedTextarea';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -247,7 +251,7 @@ Sekolah: ${formData.sekolah} (${formData.jenisSekolah})
 Kepala Sekolah: ${formData.kepalaSekolah}
 ${formData.jenisNipKepalaSekolah} Kepala Sekolah: ${formData.nipKepalaSekolah}
 Dimensi Profil Lulusan (Permendikdasmen No. 10/2025): ${selectedProfil.join(', ') || 'Pilih yang relevan dari 8 Dimensi Profil Lulusan'}
-${officialCp ? `ACUAN CAPAIAN PEMBELAJARAN RESMI (${cpCitation}):\n${officialCp}\nGunakan rumusan CP resmi di atas sebagai acuan utama (jangan mengarang CP berbeda).` : ''}
+${officialCp ? `ACUAN CAPAIAN PEMBELAJARAN RESMI (${cpCitation}):\n${officialCp}\nGunakan rumusan CP resmi di atas sebagai acuan utama (jangan mengarang CP berbeda).` : ''}${getSchoolContextPrompt()}
 Praktik Pedagogis: ${formData.praktikPedagogis}
 Prinsip Awal: ${formData.prinsipAwal.join(', ')}
 Prinsip Memahami: ${formData.prinsipMemahami.join(', ')}
@@ -456,7 +460,7 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
             </style>
       </head>
       <body>
-          <div class="watermark">PEMURYADI - MAJU PENDIDIKAN INDONESIA</div>
+          ${getWatermarkHtml(profile)}
           <div class="content-wrapper">
               <div class="header" style="position: relative; text-align: center; margin-bottom: 25px; border-bottom: 3px double #000; padding-bottom: 10px;">
                   ${useLogo && logoUrl ? `<img src="${logoUrl}" style="position: absolute; left: 0; top: 0; height: 80px; width: auto;" alt="Logo"/>` : ''}
@@ -632,11 +636,6 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
                   </div>
               </div>` : ''}
               
-              <div style="margin-top: 50px; text-align: center; font-style: italic; font-size: 10px; color: #999; border-top: 1px solid #eee; padding-top: 10px;">
-                  Dokumen ini dihasilkan secara otomatis oleh Mesin Generator Deep Learning Plan - Pemuryadi<br/>
-                  Maju Pendidikan Indonesia &copy; ${new Date().getFullYear()}<br/>
-                  *Jangan lupa support saya agar makin berusaha dalam memperbaiki website ini*
-              </div>
           </div>
           <script>
             setTimeout(() => {
@@ -647,6 +646,79 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
       </html>
     `);
     printWindow.document.close();
+  };
+
+  const downloadWord = () => {
+    if (!result) return;
+    const rubrikRows = result.rubrik?.map((r: any) =>
+      `<tr><td>${r.indikator || '-'}</td><td>${r.keterangan || '-'}</td><td>${r.baruMemulai || '-'}</td><td>${r.berkembang || '-'}</td><td>${r.cakap || '-'}</td><td>${r.mahir || '-'}</td></tr>`
+    ).join('') || '';
+    const html = `
+      <h1>${result.isKemenag ? 'RENCANA PEMBELAJARAN MENDALAM (RPM) KURIKULUM BERBASIS CINTA' : 'RENCANA PEMBELAJARAN MENDALAM (RPM)'}</h1>
+      <p>${result.sekolah || 'Satuan Pendidikan'} — Tahun Pelajaran ${result.tahunPelajaran || '-'}</p>
+      <table>
+        <tr><th>Identitas</th><th>Keterangan</th></tr>
+        <tr><td>Satuan Pendidikan</td><td>${result.sekolah || '-'} (${result.jenisSekolah || 'Negeri'})</td></tr>
+        <tr><td>Jenjang / Fase / Kelas / Semester</td><td>${result.jenjangLabel} / ${result.faseLabel} / ${result.kelasLabel} / ${result.semester}</td></tr>
+        <tr><td>Mata Pelajaran</td><td>${result.subjectLabel}</td></tr>
+        <tr><td>Alokasi Waktu</td><td>${result.alokasiWaktu || '-'}</td></tr>
+        <tr><td>Nama Guru</td><td>${result.namaGuru || '-'} (${result.jenisNipGuru || 'NIP'}: ${result.nip || '-'})</td></tr>
+        <tr><td>Kepala Sekolah</td><td>${result.kepalaSekolah || '-'} (${result.jenisNipKepalaSekolah || 'NIP'}: ${result.nipKepalaSekolah || '-'})</td></tr>
+      </table>
+      <h2>A. Identifikasi</h2>
+      <p><strong>Karakteristik Murid:</strong> ${result.pesertaDidik || '-'}</p>
+      <p><strong>Topik Pelajaran:</strong> ${result.topikPelajaran || '-'}</p>
+      <p><strong>Dimensi Profil Lulusan:</strong> ${(result.selectedProfil || []).join(', ') || '-'}</p>
+      <h2>B. Desain Pembelajaran</h2>
+      <p><strong>Capaian Pembelajaran:</strong> ${result.capaianPembelajaran || '-'}</p>
+      <p><strong>Lintas Disiplin Ilmu:</strong> ${result.lintasDisiplin || '-'}</p>
+      <p><strong>Tujuan Pembelajaran:</strong> ${result.tujuanPembelajaran || '-'}</p>
+      <p><strong>Praktik Pedagogis:</strong> ${result.praktikPedagogis || '-'}</p>
+      <p><strong>Kemitraan Pembelajaran:</strong> ${result.kemitraanPembelajaran || '-'}</p>
+      <p><strong>Lingkungan Pembelajaran:</strong> ${result.lingkunganBelajar || '-'}</p>
+      <p><strong>Pemanfaatan Digital:</strong> ${result.pemanfaatanDigital || '-'}</p>
+      <h2>C. Pengalaman Belajar</h2>
+      <table>
+        <tr><th>Tahap</th><th>Uraian Kegiatan</th></tr>
+        <tr><td>Awal (${(result.prinsipAwal || []).join(', ')})</td><td>${result.awal || '-'}</td></tr>
+        <tr><td>Inti - Memahami (${(result.prinsipMemahami || []).join(', ')})</td><td>${result.memahami || '-'}</td></tr>
+        <tr><td>Inti - Mengaplikasi (${(result.prinsipMengaplikasi || []).join(', ')})</td><td>${result.mengaplikasi || '-'}</td></tr>
+        <tr><td>Inti - Merefleksi (${(result.prinsipMerefleksi || []).join(', ')})</td><td>${result.merefleksi || '-'}</td></tr>
+        <tr><td>Penutup (${(result.prinsipPenutup || []).join(', ')})</td><td>${result.penutup || '-'}</td></tr>
+      </table>
+      <h2>D. Asesmen Pembelajaran</h2>
+      <p><strong>Asesmen Awal (${result.jenisAsesmenAwal || '-'}):</strong> ${result.asesmenAwal || '-'}</p>
+      <p><strong>Asesmen Proses (${result.jenisAsesmenFormatif || '-'}):</strong> ${result.asesmenFormatif || '-'}</p>
+      <p><strong>Asesmen Akhir (${result.jenisAsesmenSumatif || '-'}):</strong> ${result.asesmenSumatif || '-'}</p>
+      <h2>Rubrik Penilaian (${result.jenisRubrik || 'Rubrik'})</h2>
+      <table>
+        <tr><th>Indikator</th><th>Keterangan</th><th>Baru Memulai</th><th>Berkembang</th><th>Cakap</th><th>Mahir</th></tr>
+        ${rubrikRows}
+      </table>
+    `;
+    exportHtmlToDocx(html, `RPM_${result.subjectLabel || 'DeepLearning'}`, {
+      title: `Rencana Pembelajaran Mendalam - ${result.subjectLabel || ''}`,
+      profile,
+    });
+    toast.success('File Word RPM (.docx) berhasil diunduh!');
+  };
+
+  const handleContinueTo = (targetTab: 'worksheet' | 'buat-soal' | 'kktp') => {
+    if (!result) return;
+    const tpList = String(result.tujuanPembelajaran || '')
+      .split(/\n+/)
+      .map(s => s.replace(/^\d+[\.\)]\s*/, '').trim())
+      .filter(Boolean);
+    navigateWithWorkflowHandoff(targetTab, {
+      source: 'RPM (Pembelajaran Mendalam)',
+      jenjang: formData.eduLevel,
+      fase: formData.fase,
+      kelas: formData.kelas,
+      semester: formData.semester,
+      mapel: formData.mapel,
+      topik: result.topikPelajaran || formData.topikMateri,
+      tujuanPembelajaran: tpList,
+    });
   };
 
   return (
@@ -1227,6 +1299,10 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
                   class: phaseClassMap[formData.eduLevel]?.classes[formData.fase]?.find(c => c.id === formData.kelas)?.label || formData.kelas,
                 }}
               />
+              <RegulasiBadge
+                mapel={formData.mapel}
+                isKemenag={formatPerangkat === 'kemenag'}
+              />
               <div className="space-y-6 text-sm">
               <div className="bg-gradient-to-r from-emerald-500/20 to-teal-500/20 rounded-xl p-6 border border-emerald-500/30 text-center shadow-inner">
                 <h3 className="text-xl font-bold text-black mb-2 tracking-wide">RENCANA PEMBELAJARAN MENDALAM</h3>
@@ -1327,9 +1403,51 @@ Berikan hasil dalam format JSON dengan struktur berikut. Pastikan semua rencana 
                 )}
               </div>
 
-              <button onClick={() => setIsPrintModalOpen(true)} className="w-full py-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-black font-bold text-lg transition-all shadow-lg flex items-center justify-center gap-2">
-                <span>🖨️</span> Print / Download PDF
-              </button>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    onClick={downloadWord}
+                    className="w-full py-3.5 rounded-xl bg-[#2b579a] hover:bg-blue-900 text-white font-bold text-sm transition-all shadow-md flex items-center justify-center gap-2"
+                  >
+                    <FileText className="w-4 h-4" /> Unduh Word (.docx)
+                  </button>
+                  <button onClick={() => setIsPrintModalOpen(true)} className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm transition-all shadow-md flex items-center justify-center gap-2">
+                    <Printer className="w-4 h-4" /> Cetak / Simpan PDF
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2.5">
+                  <div className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+                    Alur Lanjutan — Sekali Isi, Langsung Nyambung
+                  </div>
+                  <p className="text-xs text-emerald-800/90">
+                    Lanjutkan langsung ke LKPD, Bank Soal, atau KKTP tanpa mengetik ulang identitas mapel &amp; topik:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleContinueTo('worksheet')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition-colors shadow-sm"
+                    >
+                      Lanjut Buat LKPD <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleContinueTo('buat-soal')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition-colors shadow-sm"
+                    >
+                      Lanjut Buat Soal <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleContinueTo('kktp')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition-colors shadow-sm"
+                    >
+                      Lanjut Buat KKTP <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </>
         ) : (

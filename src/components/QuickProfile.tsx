@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { User, Shield, Save, CheckCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { User, Shield, Save, CheckCircle, ChevronDown, ChevronUp, MapPin, Stamp } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { updateProfile } from '../api';
 import AIAssistedInput from './AIAssistedInput';
 import LogoUploader from './LogoUploader';
+import { getSchoolContext, saveSchoolContext, SchoolContextData } from '../constants';
+import {
+  isAdminOrOwnerProfile,
+  isAdminWatermarkEnabled,
+  setAdminWatermarkEnabled,
+  getAdminWatermarkText,
+  setAdminWatermarkText,
+} from '../utils/print';
 
 export default function QuickProfile() {
   const { user, profile, refreshProfile } = useAuth();
@@ -19,9 +27,22 @@ export default function QuickProfile() {
     nipKepalaSekolah: '',
     logoUrl: null as string | null
   });
+  const [schoolContext, setSchoolContext] = useState<SchoolContextData>(() => getSchoolContext());
+  const [adminWmOn, setAdminWmOn] = useState<boolean>(() => isAdminWatermarkEnabled());
+  const [adminWmText, setAdminWmText] = useState<string>(() => getAdminWatermarkText());
   const [useLogo, setUseLogo] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
+
+  const isPrivilegedAdmin = isAdminOrOwnerProfile(profile);
+
+  const updateSchoolCtx = (patch: Partial<SchoolContextData>) => {
+    setSchoolContext(prev => {
+      const next = { ...prev, ...patch };
+      saveSchoolContext(next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (profile) {
@@ -43,6 +64,11 @@ export default function QuickProfile() {
   }, [profile]);
 
   const handleSave = async () => {
+    saveSchoolContext(schoolContext);
+    if (isPrivilegedAdmin) {
+      setAdminWatermarkEnabled(adminWmOn);
+      setAdminWatermarkText(adminWmText);
+    }
     if (!user) {
       alert('Silakan login terlebih dahulu untuk menyimpan profil.');
       return;
@@ -165,6 +191,88 @@ export default function QuickProfile() {
                 </select>
               </div>
             </div>
+
+            <div className="border-t border-gray-100 pt-3 space-y-3">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                <MapPin size={12} /> Konteks Nyata Sekolah &amp; Daerah (Opsional)
+              </div>
+              <div>
+                <label className="block text-[10px] text-gray-500 uppercase font-bold mb-1">Lingkungan Sekolah</label>
+                <select
+                  value={schoolContext.lingkunganSekolah}
+                  onChange={(e) => updateSchoolCtx({ lingkunganSekolah: e.target.value })}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-black focus:border-emerald-500 focus:bg-white outline-none transition-all"
+                >
+                  <option value="">-- Otomatis / Umum --</option>
+                  <option value="Perkotaan">Perkotaan</option>
+                  <option value="Pedesaan / Agraris">Pedesaan / Agraris</option>
+                  <option value="Pesisir / Maritim">Pesisir / Maritim</option>
+                  <option value="Pegunungan / Daerah 3T">Pegunungan / Daerah 3T</option>
+                  <option value="Lingkungan Pesantren / Madrasah">Lingkungan Pesantren / Madrasah</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] text-gray-500 uppercase font-bold mb-1">Fasilitas Kelas</label>
+                <select
+                  value={schoolContext.fasilitasKelas}
+                  onChange={(e) => updateSchoolCtx({ fasilitasKelas: e.target.value })}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-black focus:border-emerald-500 focus:bg-white outline-none transition-all"
+                >
+                  <option value="">-- Standar --</option>
+                  <option value="Lengkap (Proyektor, Internet & Gawai)">Lengkap (Proyektor, Internet &amp; Gawai)</option>
+                  <option value="Menengah (Proyektor/Layar, Internet Terbatas)">Menengah (Proyektor/Layar, Internet Terbatas)</option>
+                  <option value="Sederhana (Papan Tulis & Buku Cetak, Minim Gawai)">Sederhana (Papan Tulis &amp; Buku Cetak, Minim Gawai)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] text-gray-500 uppercase font-bold mb-1">Kearifan Lokal / Budaya Daerah</label>
+                <input
+                  type="text"
+                  value={schoolContext.kearifanLokal}
+                  onChange={(e) => updateSchoolCtx({ kearifanLokal: e.target.value })}
+                  placeholder="Contoh: Gotong royong, pertanian lokal, batik, nelayan"
+                  className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-black focus:border-emerald-500 focus:bg-white outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            {isPrivilegedAdmin && (
+              <div className="border-t border-amber-200 bg-amber-50/60 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                    <Stamp size={12} /> Opsi Watermark (Admin / Owner)
+                  </div>
+                  <label className="inline-flex items-center cursor-pointer gap-1.5 text-[11px] font-semibold text-amber-900">
+                    <input
+                      type="checkbox"
+                      checked={adminWmOn}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setAdminWmOn(checked);
+                        setAdminWatermarkEnabled(checked);
+                      }}
+                      className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span>{adminWmOn ? 'Aktif' : 'Nonaktif'}</span>
+                  </label>
+                </div>
+                {adminWmOn && (
+                  <div>
+                    <label className="block text-[10px] text-amber-800 font-bold mb-1">Teks Watermark Cetak &amp; Word</label>
+                    <input
+                      type="text"
+                      value={adminWmText}
+                      onChange={(e) => {
+                        setAdminWmText(e.target.value);
+                        setAdminWatermarkText(e.target.value);
+                      }}
+                      placeholder="DIGEN.ID - CONTOH DOKUMEN"
+                      className="w-full bg-white border border-amber-300 rounded-lg px-2.5 py-1.5 text-xs text-black focus:border-amber-500 outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="border-t border-gray-100 pt-2">
               <LogoUploader 

@@ -422,7 +422,7 @@ PENTING:
             .html-content th { background-color: #f1f5f9; font-weight: bold; }
           </style></head>
       <body>
-          <div class="watermark">PEMURYADI - MAJU PENDIDIKAN INDONESIA</div>
+          ${getWatermarkHtml(profile)}
           <div class="header">
               <h1>Teka Teki Silang</h1>
               <p>${title}</p>
@@ -462,17 +462,6 @@ PENTING:
               </div>
           </div>` : ''}
           
-          <div class="support-footer">
-              <p>Dokumen ini dihasilkan secara otomatis oleh <strong>Crossword Generator - Pemuryadi</strong></p>
-              <p>Maju Pendidikan Indonesia @2026</p>
-              <p style="margin-top: 10px; font-style: italic;">"Dukungan Anda sangat berarti bagi kami untuk terus mengembangkan platform ini secara gratis."</p>
-              <div class="support-links">
-                  <span>Saweria: saweria.co/pemuryadi</span>
-                  <span>FB/IG/TikTok: @p.e.muryadi</span>
-              </div>
-          </div>
-          
-          ${getWatermarkHtml(profile?.role)}
           <script>
             setTimeout(() => {
               window.print();

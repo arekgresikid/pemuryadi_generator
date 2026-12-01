@@ -11,7 +11,7 @@ import { getWatermarkHtml, getSignatureHtml, createPrintWindow } from '../utils/
 import { repairMarkdown } from '../utils/markdown';
 import AIAssistedInput from './AIAssistedInput';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import { educationLevels, phaseClassMap, topicsBySubject, mapelNames, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT } from '../constants';
+import { educationLevels, phaseClassMap, topicsBySubject, mapelNames, getSubjectsForLevelAndPhase, normalizeJenjang, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT, getSchoolContextPrompt } from '../constants';
 
 const JENJANG_OPTIONS = ['SD/MI', 'SMP/MTs', 'SMA/MA', 'SMK/MAK'];
 const FASE_OPTIONS = ['Fase A', 'Fase B', 'Fase C', 'Fase D', 'Fase E', 'Fase F'];
@@ -218,7 +218,7 @@ ${formData.praktikPedagogis ? `- Praktik Pedagogis: ${formData.praktikPedagogis}
 - Taksonomi/Pendekatan Kognitif: ${formData.kerangkaTaksonomi === 'bloom' ? 'Taksonomi Bloom' : 'Taksonomi SOLO'} pada level: ${formData.levelTaksonomi}.
 ${formData.hasInklusi ? `- Terdapat Murid Inklusi: Ya, berjumlah ${formData.jumlahInklusi} murid. Pastikan hasil generate menyediakan adaptasi atau modifikasi untuk murid inklusi.` : ''}
 
-${formatPerangkat === 'kemenag' ? `${KEMENAG_PANCA_CINTA_PROMPT}` : ''}
+${formatPerangkat === 'kemenag' ? `${KEMENAG_PANCA_CINTA_PROMPT}` : ''}${getSchoolContextPrompt()}
 
 ${formData.remixText ? `INSTRUKSI REMIX:
 Gunakan teks referensi berikut sebagai dasar utama pembuatan konten. Remix dan kembangkan konten ini agar sesuai dengan kurikulum merdeka dan target audiens di atas:
@@ -378,7 +378,7 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
       const printWindow = createPrintWindow();
       if (!printWindow) return;
       
-      const watermark = getWatermarkHtml(profile?.role);
+      const watermark = getWatermarkHtml(profile);
       const signature = getSignatureHtml(profile);
       
       printWindow.document.write(`

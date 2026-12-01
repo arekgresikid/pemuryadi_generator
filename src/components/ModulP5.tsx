@@ -368,7 +368,7 @@ Format output harus JSON murni:
             .html-content th { background-color: #f1f5f9; font-weight: bold; }
           </style></head>
         <body>
-          ${getWatermarkHtml()}
+          ${getWatermarkHtml(profile)}
           ${content}
           ${docFooter}
           <script>

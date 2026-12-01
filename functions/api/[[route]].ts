@@ -155,17 +155,17 @@ app.post('/auth/native-login', async (c) => {
       
       if (!isAdmin) {
         try {
-          const trialActiveRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_active'").first();
+          const trialActiveRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_active'").first();
           if (trialActiveRow && trialActiveRow.value === 'true') {
-            const trialEmailsRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_emails'").first();
+            const trialEmailsRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_emails'").first();
             const allowedEmails = trialEmailsRow?.value ? (trialEmailsRow.value as string).toLowerCase().split(',').map(e => e.trim()).filter(e => e) : [];
             const userEmailLower = tokenData.email.toLowerCase();
             const isEligible = allowedEmails.length === 0 || allowedEmails.includes(userEmailLower);
             
             if (isEligible) {
-              const trialDaysRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_days'").first();
-              const trialTierRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_tier'").first();
-              const trialTokensRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_tokens'").first();
+              const trialDaysRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_days'").first();
+              const trialTierRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_tier'").first();
+              const trialTokensRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_tokens'").first();
               
               const trialDays = trialDaysRow?.value ? parseInt(trialDaysRow.value as string) : 3;
               initialTier = (trialTierRow?.value as string) || 'Premium';
@@ -283,18 +283,18 @@ app.get('/auth/callback', async (c) => {
       
       if (!isAdmin) {
         try {
-          const trialActiveRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_active'").first();
+          const trialActiveRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_active'").first();
           if (trialActiveRow && trialActiveRow.value === 'true') {
-            const trialEmailsRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_emails'").first();
+            const trialEmailsRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_emails'").first();
             const allowedEmails = trialEmailsRow?.value ? (trialEmailsRow.value as string).toLowerCase().split(',').map(e => e.trim()).filter(e => e) : [];
             
             const userEmailLower = userData.email.toLowerCase();
             const isEligible = allowedEmails.length === 0 || allowedEmails.includes(userEmailLower);
             
             if (isEligible) {
-              const trialDaysRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_days'").first();
-              const trialTierRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_tier'").first();
-              const trialTokensRow = await db.prepare("SELECT value FROM settings WHERE id = 'promo_trial_tokens'").first();
+              const trialDaysRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_days'").first();
+              const trialTierRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_tier'").first();
+              const trialTokensRow = await db.prepare("SELECT value FROM settings WHERE key = 'promo_trial_tokens'").first();
               
               const trialDays = trialDaysRow?.value ? parseInt(trialDaysRow.value as string) : 3;
               initialTier = (trialTierRow?.value as string) || 'Premium';
@@ -812,7 +812,43 @@ app.post('/tokens/use', async (c) => {
 app.get('/stats', async (c) => {
   const db = c.env.DB;
   const stats = await db.prepare('SELECT favorites FROM stats WHERE id = ?').bind('stats').first();
-  return c.json({ favorites: stats?.favorites || 0 });
+
+  let today = 0;
+  let month = 0;
+  let total = 0;
+  const activityClicks: Record<string, number> = {};
+
+  try {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const thirtyDaysAgo = now.getTime() - (30 * 24 * 60 * 60 * 1000);
+
+    const todayRow = await db.prepare('SELECT COUNT(*) as cnt FROM activity_logs WHERE timestamp >= ?').bind(startOfToday).first();
+    const monthRow = await db.prepare('SELECT COUNT(*) as cnt FROM activity_logs WHERE timestamp >= ?').bind(thirtyDaysAgo).first();
+    const totalRow = await db.prepare('SELECT COUNT(*) as cnt FROM activity_logs').first();
+
+    today = Number(todayRow?.cnt || 0);
+    month = Number(monthRow?.cnt || 0);
+    total = Number(totalRow?.cnt || 0);
+
+    const topNav = await db.prepare(
+      `SELECT msg, COUNT(*) as cnt FROM activity_logs WHERE msg LIKE 'Navigated to %' GROUP BY msg ORDER BY cnt DESC LIMIT 10`
+    ).all();
+    for (const row of ((topNav as any)?.results || [])) {
+      const tabId = String(row.msg || '').replace(/^Navigated to\s+/i, '').trim();
+      if (tabId && tabId !== 'beranda') {
+        activityClicks[tabId] = Number(row.cnt || 0);
+      }
+    }
+  } catch (e) {
+    console.error('Stats aggregation error:', e);
+  }
+
+  return c.json({
+    favorites: Number(stats?.favorites || 0),
+    visitors: { today, month, total },
+    activityClicks
+  });
 });
 
 app.post('/stats/increment', async (c) => {
@@ -1020,19 +1056,20 @@ app.get('/generate-image', async (c) => {
 app.post('/chat/completions', async (c) => {
   const body = await c.req.json();
   const apiKey = (c.env as any).POLLINATIONS_API_KEY || (c.env as any).VITE_POLLINATIONS_API_KEY || "";
+  const user = c.get('user');
+  const db = c.env.DB as D1Database;
   
-  // Enforce tier models and token deduction
-  let profile;
+  // Enforce tier models and atomic token reservation (with auto-refund on upstream error)
+  let profile: any;
+  let tokenReserved = false;
+  let isPrivileged = false;
   try {
-    const user = c.get('user');
-    
     if (user && user.uid) {
       if (!checkUserRateLimit(user.uid)) {
         return c.json({ error: 'Too many requests. Please try again later.' }, 429);
       }
     }
 
-    const db = c.env.DB as D1Database;
     profile = await db.prepare('SELECT tier, tokens, role FROM users WHERE uid = ?').bind(user?.uid).first();
     const isFree = !profile || profile.tier === 'Free';
     
@@ -1042,23 +1079,37 @@ app.post('/chat/completions', async (c) => {
       body.model = body.model || 'openai-large'; // Default for Pro
     }
 
-    // Deduct token
+    // Reserve token atomically
     if (profile) {
       const role = String(profile.role || 'siswa').toLowerCase();
-      if (role !== 'owner' && role !== 'admin') {
+      isPrivileged = role === 'owner' || role === 'admin';
+      if (!isPrivileged) {
         if ((profile.tokens as number) <= 0) {
           return c.json({ error: 'Out of tokens' }, 403);
         }
-        await db.prepare('UPDATE users SET tokens = tokens - 1, tokensUsed = tokensUsed + 1 WHERE uid = ?').bind(user?.uid).run();
+        const deductRes = await db.prepare('UPDATE users SET tokens = tokens - 1, tokensUsed = tokensUsed + 1 WHERE uid = ? AND tokens > 0').bind(user?.uid).run();
+        if (!deductRes.meta.changes || deductRes.meta.changes === 0) {
+          return c.json({ error: 'Out of tokens' }, 403);
+        }
+        tokenReserved = true;
         profile.tokens = (profile.tokens as number) - 1;
-        try {
-          await db.prepare('INSERT INTO token_usage_logs (uid, action, tokens_spent, timestamp) VALUES (?, ?, ?, ?)').bind(user?.uid, 'Text Generation', 1, new Date().toISOString()).run();
-        } catch (e) {}
       }
     }
   } catch(e) {
     body.model = 'openai';
   }
+
+  const refundReservedToken = async () => {
+    if (tokenReserved && user?.uid) {
+      tokenReserved = false;
+      try {
+        await db.prepare('UPDATE users SET tokens = tokens + 1, tokensUsed = MAX(0, tokensUsed - 1) WHERE uid = ?').bind(user.uid).run();
+        if (profile) profile.tokens = (profile.tokens as number) + 1;
+      } catch (refundErr) {
+        console.error('Failed to refund text generation token:', refundErr);
+      }
+    }
+  };
   
   try {
     let response = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
@@ -1084,8 +1135,17 @@ app.post('/chat/completions', async (c) => {
     }
     
     if (!response.ok) {
-      return c.json({ error: 'Generation failed', status: response.status }, response.status as any);
+      await refundReservedToken();
+      return c.json({ error: 'Generation failed', status: response.status, tokenRefunded: true }, response.status as any);
     }
+
+    // Record token usage log only after upstream AI succeeds
+    if (user?.uid && !isPrivileged) {
+      try {
+        await db.prepare('INSERT INTO token_usage_logs (uid, action, tokens_spent, timestamp) VALUES (?, ?, ?, ?)').bind(user.uid, 'Text Generation', 1, new Date().toISOString()).run();
+      } catch (e) {}
+    }
+
     const headersRecord: Record<string, string> = {};
     response.headers.forEach((value, key) => {
       headersRecord[key] = value;
@@ -1095,7 +1155,8 @@ app.post('/chat/completions', async (c) => {
     }
     return c.body(response.body, response.status as any, headersRecord);
   } catch (err: any) {
-    return c.json({ error: 'Internal server error', details: err.message }, 500);
+    await refundReservedToken();
+    return c.json({ error: 'Internal server error', details: err.message, tokenRefunded: true }, 500);
   }
 });
 
@@ -1216,6 +1277,16 @@ app.post('/blog/github-upload', async (c) => {
   const { title, content } = body;
   
   if (!title || !content) return c.json({ error: 'Title and content are required' }, 400);
+
+  const lowerContent = String(content).toLowerCase();
+  if (
+    String(content).trim().length < 300 ||
+    lowerContent.includes("doesn't have enough credits") ||
+    lowerContent.includes('please [top up]') ||
+    lowerContent.includes('enter.pollinations.ai')
+  ) {
+    return c.json({ error: 'Rejected invalid or AI error blog content' }, 400);
+  }
 
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
   const id = crypto.randomUUID();

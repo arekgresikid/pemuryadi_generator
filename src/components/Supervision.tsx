@@ -10,6 +10,7 @@ import { Sparkles, FileText, BookOpen, Layout, AlertCircle, Loader2, Save, Clipb
 import AIAssistedInput from './AIAssistedInput';
 import AIAssistedTextarea from './AIAssistedTextarea';
 import { useLocalStorage } from '../hooks/useLocalStorage';
+import RegulasiBadge from './RegulasiBadge';
 
 export default function Supervision() {
   const { profile } = useAuth();
@@ -417,7 +418,7 @@ export default function Supervision() {
             .html-content th { background-color: #f1f5f9; font-weight: bold; }
           </style></head>
       <body>
-          <div class="watermark">PEMURYADI - MAJU PENDIDIKAN INDONESIA</div>
+          ${getWatermarkHtml(profile)}
           <div class="content-wrapper">
               <div class="header">
                   <h1 style="margin: 0; font-size: 20px;">INSTRUMEN SUPERVISI PEMBELAJARAN</h1>
@@ -470,17 +471,7 @@ export default function Supervision() {
                   </div>
               </div>
 
-              <div class="support-footer">
-                  <p>Dokumen ini dihasilkan secara otomatis oleh <strong>Supervisi Generator - Pemuryadi</strong></p>
-                  <p>Maju Pendidikan Indonesia &copy; ${new Date().getFullYear()}</p>
-                  <p style="margin-top: 10px; font-style: italic;">"Dukungan Anda sangat berarti bagi kami untuk terus mengembangkan platform ini secara gratis."</p>
-                  <div class="support-links">
-                      <span>Saweria: saweria.co/pemuryadi</span>
-                      <span>FB/IG/TikTok: @p.e.muryadi</span>
-                  </div>
-              </div>
           </div>
-          ${getWatermarkHtml(profile?.role)}
           <script>
             setTimeout(() => {
               window.print();
@@ -832,6 +823,12 @@ export default function Supervision() {
                 <li className="flex justify-between"><span className="text-yellow-400">C (Cukup)</span> <span>70-79</span></li>
                 <li className="flex justify-between"><span className="text-red-400">D (Kurang)</span> <span>&lt;70</span></li>
               </ul>
+              </div>
+              <div className="mt-4">
+                <RegulasiBadge
+                  mapel={subject}
+                  extraCitations={['Pengelolaan Kinerja Ruang GTK']}
+                />
               </div>
             </div>
           </details>

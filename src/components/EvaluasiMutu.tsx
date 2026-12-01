@@ -1,12 +1,46 @@
 import React, { useState } from 'react';
 import { printElement } from '../utils/print';
+import { exportMarkdownToDocx } from '../utils/exportDocx';
+import { useAuth } from '../AuthContext';
+import toast from 'react-hot-toast';
 import { Loader2, Leaf, Users, Building, FileBarChart, CheckSquare, BookOpen, ChevronRight, Check, CheckCircle2, Circle, BrainCircuit, Printer, Save, RefreshCw, Download, FileText, ShieldCheck } from 'lucide-react';
 import { GoogleGenAI } from '../lib/genai';
 import { buildEvaluationSkillPrompt } from '../lib/skills/evaluationSkillLoader';
 import ReactMarkdown from 'react-markdown';
 
+type EvalHistoryItem = { step: number; userSummary: string; aiResponse: string };
+
+const saveEvalDraft = (wizardKey: string, payload: unknown, label: string) => {
+  try {
+    localStorage.setItem(`digen_eval_${wizardKey}`, JSON.stringify({
+      savedAt: new Date().toISOString(),
+      payload,
+    }));
+    toast.success(`Data ${label} berhasil disimpan di browser!`);
+  } catch {
+    toast.error('Gagal menyimpan data lokal. Pastikan penyimpanan browser tidak penuh.');
+  }
+};
+
+const exportEvalWord = (
+  title: string,
+  filePrefix: string,
+  history: EvalHistoryItem[],
+  fallbackData: unknown,
+  profile: any
+) => {
+  const markdownBody = history.length > 0
+    ? history
+        .map(h => `## Tahap ${h.step}\n\n${h.userSummary}\n\n### Hasil Analisis Mutu\n\n${h.aiResponse}`)
+        .join('\n\n---\n\n')
+    : `## Ringkasan Isian ${title}\n\nData formulir yang diinput:\n\n\`\`\`\n${JSON.stringify(fallbackData, null, 2)}\n\`\`\`\n\n*Jalankan analisis AI terlebih dahulu untuk menyertakan hasil Gap Analysis lengkap.*`;
+
+  exportMarkdownToDocx(markdownBody, filePrefix, { title, profile });
+  toast.success(`File Word ${filePrefix}.docx berhasil diunduh!`);
+};
+
 // Define the Adiwiyata Wizard inside the same file for brevity
-function AdiwiyataWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+function AdiwiyataWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -91,12 +125,12 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
           temperature: 0.2
         }
       });
-      const data = { text: response.text };
+      const aiResult = { text: response.text };
 
       setHistory(prev => [...prev, {
         step: currentStep,
         userSummary: userSummary,
-        aiResponse: data.text || ''
+        aiResponse: aiResult.text || ''
       }]);
 
       setStep(currentStep + 1);
@@ -134,7 +168,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                  <div className="text-[11px] tracking-[3px] uppercase font-bold text-blue-600 flex items-center gap-3">
                    <BrainCircuit size={18} /> Analisis Mutu Supervisor
                  </div>
-                 <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-3 py-1.5 bg-white shadow-sm">
+                 <button onClick={() => printElement('printArea', 'Laporan Evaluasi Mutu', profile)} className="no-print flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-3 py-1.5 bg-white shadow-sm">
                     <Printer size={14} /> Cetak Laporan
                  </button>
                </div>
@@ -315,16 +349,16 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
          </button>
          
          <div className="flex flex-wrap gap-4 w-full md:w-auto justify-end">
-            <button onClick={() => alert("Data profil pengguna berhasil disimpan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => saveEvalDraft('adiwiyata', { step, data, history }, 'Evaluasi Adiwiyata')} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Save size={16} /> Simpan Data
             </button>
-            <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => printElement('printArea', 'Laporan Adiwiyata', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Printer size={16} /> Print
             </button>
-            <button onClick={() => alert("Fungsi Save Word sedang dikembangkan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
+            <button onClick={() => exportEvalWord('Laporan Evaluasi Adiwiyata', 'Evaluasi_Adiwiyata', history, data, profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
                <FileText size={16} /> Save Word
             </button>
-            <button onClick={() => alert("Fungsi Save PDF sedang dikembangkan. Gunakan fitur Print.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
+            <button onClick={() => printElement('printArea', 'Laporan Adiwiyata', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
                <Download size={16} /> Save PDF
             </button>
          </div>
@@ -334,7 +368,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
 }
 
 // --- SEKOLAH RAMAH ANAK WIZARD ---
-function SraWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+function SraWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -416,7 +450,7 @@ DILARANG memberikan sapaan atau penutup. Hasilkan output audit Markdown murni (T
 
 WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
-${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
+${buildEvaluationSkillPrompt({ step: currentStep, jenjang: formData.jenjang || jenjang, data: formData })}`;
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -427,12 +461,12 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
           temperature: 0.2
         }
       });
-      const data = { text: response.text };
+      const aiResult = { text: response.text };
       
       setHistory(prev => [...prev, {
         step: currentStep,
         userSummary: userSummary,
-        aiResponse: data.text || ''
+        aiResponse: aiResult.text || ''
       }]);
 
       setStep(currentStep + 1);
@@ -492,7 +526,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                  <div className="text-[11px] tracking-[3px] uppercase font-bold text-[#2A9D8F] flex items-center gap-3">
                    <BrainCircuit size={18} /> Audit Panel SRA
                  </div>
-                 <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-[#2A9D8F] transition-colors text-sm font-medium border border-gray-200 px-3 py-1.5 bg-white shadow-sm">
+                 <button onClick={() => printElement('printArea', 'Laporan Evaluasi Mutu', profile)} className="no-print flex items-center gap-2 text-gray-900 hover:text-[#2A9D8F] transition-colors text-sm font-medium border border-gray-200 px-3 py-1.5 bg-white shadow-sm">
                     <Printer size={14} /> Cetak Laporan
                  </button>
                </div>
@@ -693,16 +727,16 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
          </button>
          
          <div className="flex flex-wrap gap-4 w-full md:w-auto justify-end">
-            <button onClick={() => alert("Data profil pengguna berhasil disimpan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => saveEvalDraft('sra', { step, formData, history }, 'Sekolah Ramah Anak')} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Save size={16} /> Simpan Data
             </button>
-            <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => printElement('printArea', 'Laporan Sekolah Ramah Anak', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Printer size={16} /> Print
             </button>
-            <button onClick={() => alert("Fungsi Save Word sedang dikembangkan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
+            <button onClick={() => exportEvalWord('Laporan Evaluasi Sekolah Ramah Anak', 'Evaluasi_SRA', history, formData, profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
                <FileText size={16} /> Save Word
             </button>
-            <button onClick={() => alert("Fungsi Save PDF sedang dikembangkan. Gunakan fitur Print.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
+            <button onClick={() => printElement('printArea', 'Laporan Sekolah Ramah Anak', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
                <Download size={16} /> Save PDF
             </button>
          </div>
@@ -712,7 +746,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
 }
 
 // --- SIAGA KEPENDUDUKAN (SSK) WIZARD ---
-function SskWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+function SskWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -808,7 +842,7 @@ DILARANG memberikan sapaan atau penutup. Hasilkan output audit Markdown murni.
 
 WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
-${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
+${buildEvaluationSkillPrompt({ step: currentStep, jenjang: formData.jenjang || jenjang, data: formData })}`;
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -819,12 +853,12 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
           temperature: 0.2
         }
       });
-      const data = { text: response.text };
+      const aiResult = { text: response.text };
       
       setHistory(prev => [...prev, {
         step: currentStep,
         userSummary: userSummary,
-        aiResponse: data.text || ''
+        aiResponse: aiResult.text || ''
       }]);
 
       setStep(currentStep + 1);
@@ -860,7 +894,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
                <div className="text-[11px] tracking-[3px] uppercase font-bold text-[#E76F51] flex items-center gap-3">
                  <BrainCircuit size={18} /> Analisis Mutu Supervisor
                </div>
-               <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-[#E76F51] transition-colors text-sm font-medium border border-gray-200 px-3 py-1.5 bg-white shadow-sm">
+               <button onClick={() => printElement('printArea', 'Laporan Evaluasi Mutu', profile)} className="no-print flex items-center gap-2 text-gray-900 hover:text-[#E76F51] transition-colors text-sm font-medium border border-gray-200 px-3 py-1.5 bg-white shadow-sm">
                   <Printer size={14} /> Cetak Laporan
                </button>
              </div>
@@ -1112,16 +1146,16 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
          </button>
          
          <div className="flex flex-wrap gap-4 w-full md:w-auto justify-end">
-            <button onClick={() => alert("Data profil pengguna berhasil disimpan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => saveEvalDraft('ssk', { step, formData, history }, 'Sekolah Siaga Kependudukan')} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Save size={16} /> Simpan Data
             </button>
-            <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => printElement('printArea', 'Laporan SSK', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Printer size={16} /> Print
             </button>
-            <button onClick={() => alert("Fungsi Save Word sedang dikembangkan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
+            <button onClick={() => exportEvalWord('Laporan Evaluasi Sekolah Siaga Kependudukan (SSK)', 'Evaluasi_SSK', history, formData, profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
                <FileText size={16} /> Save Word
             </button>
-            <button onClick={() => alert("Fungsi Save PDF sedang dikembangkan. Gunakan fitur Print.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
+            <button onClick={() => printElement('printArea', 'Laporan SSK', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
                <Download size={16} /> Save PDF
             </button>
          </div>
@@ -1131,7 +1165,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
 }
 
 // --- RAPOR PENDIDIKAN WIZARD ---
-function RaporWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+function RaporWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -1281,7 +1315,7 @@ Output Anda HARUS 100% MURNI berupa analisis audit (Markdown) tanpa paragraf pen
 
 WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
-${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
+${buildEvaluationSkillPrompt({ step, jenjang: jenjang || 'SD', data: tableData })}`;
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -1292,12 +1326,12 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
           temperature: 0.2
         }
       });
-      const data = { text: response.text };
+      const aiResult = { text: response.text };
 
       setHistory([{
         step: 2,
         userSummary: "Matriks Evaluasi Rapor Pendidikan telah diserahkan.",
-        aiResponse: data.text || ''
+        aiResponse: aiResult.text || ''
       }]);
 
       setStep(2);
@@ -1455,7 +1489,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
              <div className="text-[12px] tracking-[3px] uppercase font-bold text-[#457B9D] flex items-center gap-3">
                <BrainCircuit size={20} /> Laporan Audit Rapor Pendidikan
              </div>
-             <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-[#457B9D] transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
+             <button onClick={() => printElement('printArea', 'Laporan Evaluasi Mutu', profile)} className="no-print flex items-center gap-2 text-gray-900 hover:text-[#457B9D] transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
                 <Printer size={16} /> Cetak Laporan
              </button>
            </div>
@@ -1480,16 +1514,16 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
          </button>
          
          <div className="flex flex-wrap gap-4 w-full md:w-auto justify-end">
-            <button onClick={() => alert("Data profil pengguna berhasil disimpan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => saveEvalDraft('rapor', { step, tableData, history }, 'Rapor Pendidikan')} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Save size={16} /> Simpan Data
             </button>
-            <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => printElement('printArea', 'Laporan Rapor Pendidikan', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Printer size={16} /> Print
             </button>
-            <button onClick={() => alert("Fungsi Save Word sedang dikembangkan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
+            <button onClick={() => exportEvalWord('Laporan Audit Rapor Pendidikan', 'Evaluasi_Rapor_Pendidikan', history, tableData, profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
                <FileText size={16} /> Save Word
             </button>
-            <button onClick={() => alert("Fungsi Save PDF sedang dikembangkan. Gunakan fitur Print.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
+            <button onClick={() => printElement('printArea', 'Laporan Rapor Pendidikan', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
                <Download size={16} /> Save PDF
             </button>
          </div>
@@ -1499,7 +1533,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
 }
 
 // --- ISO 9001:2015 WIZARD ---
-function IsoWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+function IsoWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -1582,7 +1616,7 @@ DILARANG memberikan sapaan atau penutup.
 
 WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
-${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
+${buildEvaluationSkillPrompt({ step, jenjang: jenjang || 'SD', data: formData })}`;
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -1593,12 +1627,12 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
           temperature: 0.2
         }
       });
-      const data = { text: response.text };
+      const aiResult = { text: response.text };
 
       setHistory([{
         step: 2,
         userSummary: "Formulir 8 Modul ISO 9001:2015 telah diserahkan.",
-        aiResponse: data.text || ''
+        aiResponse: aiResult.text || ''
       }]);
 
       setStep(2);
@@ -1902,16 +1936,16 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
          </button>
          
          <div className="flex flex-wrap gap-4 w-full md:w-auto justify-end">
-            <button onClick={() => alert("Data profil pengguna berhasil disimpan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => saveEvalDraft('iso', { step, formData, history }, 'Audit ISO 9001:2015')} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Save size={16} /> Simpan Data
             </button>
-            <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => printElement('printArea', 'Laporan ISO 9001:2015', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Printer size={16} /> Print
             </button>
-            <button onClick={() => alert("Fungsi Save Word sedang dikembangkan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
+            <button onClick={() => exportEvalWord('Laporan Audit ISO 9001:2015', 'Evaluasi_ISO_9001', history, formData, profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
                <FileText size={16} /> Save Word
             </button>
-            <button onClick={() => alert("Fungsi Save PDF sedang dikembangkan. Gunakan fitur Print.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
+            <button onClick={() => printElement('printArea', 'Laporan ISO 9001:2015', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
                <Download size={16} /> Save PDF
             </button>
          </div>
@@ -1924,9 +1958,14 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
              <div className="text-[12px] tracking-[3px] uppercase font-bold text-gray-900 flex items-center gap-3">
                <CheckCircle2 size={20} /> Laporan Audit ISO 9001:2015
              </div>
-             <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
-                <Printer size={16} /> Cetak Laporan
-             </button>
+             <div className="no-print flex items-center gap-2">
+               <button onClick={() => exportEvalWord('Laporan Audit ISO 9001:2015', 'Evaluasi_ISO_9001', history, formData, profile)} className="flex items-center gap-2 bg-[#2b579a] text-white hover:bg-gray-900 transition-colors text-sm font-medium px-4 py-2 shadow-sm">
+                  <FileText size={16} /> Unduh Word
+               </button>
+               <button onClick={() => printElement('printArea', 'Laporan ISO 9001:2015', profile)} className="flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
+                  <Printer size={16} /> Cetak Laporan
+               </button>
+             </div>
            </div>
            
            <div className="markdown-body mb-12"><ReactMarkdown>{h.aiResponse}</ReactMarkdown></div>
@@ -1946,7 +1985,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
 }
 
 // --- SPMI WIZARD ---
-function SpmiWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+function SpmiWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -2048,7 +2087,7 @@ DILARANG KERAS menyapa, basa-basi pengantar, atau memberi kata penutup. Fokus pa
 
 WAJIB: Berikan juga saran konkrit mengarahkan pengguna untuk melengkapi dokumen-dokumen yang ada di "Tab Administrasi" aplikasi ini yang sesuai untuk menunjang program tersebut (jumlahnya, administrasi apa saja, dan rincikan nama dokumennya, contoh: Mengajar Harian, Kalender Pendidikan, Analisis Hari Efektif, Program Tahunan, Program Semester, RPM, Modul Ajar, Jurnal, Supervisi, KKTP, Rubrik Penilaian, Modul Kokurikuler, Buat Soal, Laporan Kegiatan).
 
-${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })}`;
+${buildEvaluationSkillPrompt({ step, jenjang: jenjang || 'SD', data: formData })}`;
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -2059,12 +2098,12 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
           temperature: 0.2
         }
       });
-      const data = { text: response.text };
+      const aiResult = { text: response.text };
 
       setHistory([{
         step: 2,
         userSummary: "Draf 8 Modul SPMI telah dikunci. Meminta Gap Analysis Eksekutif.",
-        aiResponse: data.text || ''
+        aiResponse: aiResult.text || ''
       }]);
 
       setStep(2);
@@ -2352,16 +2391,16 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
          </button>
          
          <div className="flex flex-wrap gap-4 w-full md:w-auto justify-end">
-            <button onClick={() => alert("Data profil pengguna berhasil disimpan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => saveEvalDraft('spmi', { step, formData, history }, 'Evaluasi SPMI')} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Save size={16} /> Simpan Data
             </button>
-            <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => printElement('printArea', 'Laporan SPMI', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Printer size={16} /> Print
             </button>
-            <button onClick={() => alert("Fungsi Save Word sedang dikembangkan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
+            <button onClick={() => exportEvalWord('Laporan Gap Analysis SPMI', 'Evaluasi_SPMI', history, formData, profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
                <FileText size={16} /> Save Word
             </button>
-            <button onClick={() => alert("Fungsi Save PDF sedang dikembangkan. Gunakan fitur Print.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
+            <button onClick={() => printElement('printArea', 'Laporan SPMI', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
                <Download size={16} /> Save PDF
             </button>
          </div>
@@ -2375,9 +2414,14 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
              <div className="text-[12px] tracking-[3px] uppercase font-bold text-gray-900 flex items-center gap-3">
                <CheckSquare size={20} /> Gap Analysis SPMI Eksekutif
              </div>
-             <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
-                <Printer size={16} /> Cetak Laporan
-             </button>
+             <div className="no-print flex items-center gap-2">
+               <button onClick={() => exportEvalWord('Laporan Gap Analysis SPMI', 'Evaluasi_SPMI', history, formData, profile)} className="flex items-center gap-2 bg-[#2b579a] text-white hover:bg-gray-900 transition-colors text-sm font-medium px-4 py-2 shadow-sm">
+                  <FileText size={16} /> Unduh Word
+               </button>
+               <button onClick={() => printElement('printArea', 'Laporan SPMI', profile)} className="flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
+                  <Printer size={16} /> Cetak Laporan
+               </button>
+             </div>
            </div>
            
            <div className="markdown-body mb-12 w-full overflow-x-auto"><ReactMarkdown>{h.aiResponse}</ReactMarkdown></div>
@@ -2397,7 +2441,7 @@ ${buildEvaluationSkillPrompt({ step: currentStep, jenjang: data.jenjang, data })
 }
 
 // --- KSP WIZARD ---
-export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+export function KspWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -2861,16 +2905,16 @@ export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
          </button>
          
          <div className="flex flex-wrap gap-4 w-full md:w-auto justify-end">
-            <button onClick={() => alert("Data profil pengguna berhasil disimpan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => saveEvalDraft('ksp', { step, formData, history }, 'Evaluasi KSP')} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Save size={16} /> Simpan Data
             </button>
-            <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
+            <button onClick={() => printElement('printArea', 'Laporan KSP', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 border-2 border-gray-200 text-gray-900 font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                <Printer size={16} /> Print
             </button>
-            <button onClick={() => alert("Fungsi Save Word sedang dikembangkan.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
+            <button onClick={() => exportEvalWord('Laporan Gap Analysis KSP', 'Evaluasi_KSP', history, formData, profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#2b579a] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#2b579a]/20">
                <FileText size={16} /> Save Word
             </button>
-            <button onClick={() => alert("Fungsi Save PDF sedang dikembangkan. Gunakan fitur Print.")} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
+            <button onClick={() => printElement('printArea', 'Laporan KSP', profile)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-4 bg-[#e3242b] text-white font-bold text-[11px] uppercase tracking-widest hover:bg-gray-900 transition-colors shadow-lg shadow-[#e3242b]/20">
                <Download size={16} /> Save PDF
             </button>
          </div>
@@ -2884,9 +2928,14 @@ export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
              <div className="text-[12px] tracking-[3px] uppercase font-bold text-gray-900 flex items-center gap-3">
                <BookOpen size={20} /> Laporan Gap Analysis KSP
              </div>
-             <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
-                <Printer size={16} /> Cetak Laporan
-             </button>
+             <div className="no-print flex items-center gap-2">
+               <button onClick={() => exportEvalWord('Laporan Gap Analysis KSP', 'Evaluasi_KSP', history, formData, profile)} className="flex items-center gap-2 bg-[#2b579a] text-white hover:bg-gray-900 transition-colors text-sm font-medium px-4 py-2 shadow-sm">
+                  <FileText size={16} /> Unduh Word
+               </button>
+               <button onClick={() => printElement('printArea', 'Laporan KSP', profile)} className="flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
+                  <Printer size={16} /> Cetak Laporan
+               </button>
+             </div>
            </div>
            
            <div className="markdown-body mb-12 w-full overflow-x-auto"><ReactMarkdown>{h.aiResponse}</ReactMarkdown></div>
@@ -2905,7 +2954,7 @@ export function KspWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
   );
 }
 
-function AkreditasiWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSekolah?: string }) {
+function AkreditasiWizard({ jenjang, jenisSekolah, profile }: { jenjang?: string, jenisSekolah?: string, profile?: any }) {
   const [step, setStep] = useState(1);
   const [thinking, setThinking] = useState(false);
   const [history, setHistory] = useState<{ step: number; userSummary: string; aiResponse: string }[]>([]);
@@ -3132,9 +3181,14 @@ function AkreditasiWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
              <div className="text-[12px] tracking-[3px] uppercase font-bold text-gray-900 flex items-center gap-3">
                <ShieldCheck size={20} /> Laporan Audit Akreditasi 5 Why & Fishbone
              </div>
-             <button onClick={() => printElement('printArea', 'Laporan', undefined)} className="no-print flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
-                <Printer size={16} /> Cetak Laporan
-             </button>
+             <div className="no-print flex items-center gap-2">
+               <button onClick={() => exportEvalWord('Laporan Audit Akreditasi', 'Evaluasi_Akreditasi', history, formData, profile)} className="flex items-center gap-2 bg-[#2b579a] text-white hover:bg-gray-900 transition-colors text-sm font-medium px-4 py-2 shadow-sm">
+                  <FileText size={16} /> Unduh Word
+               </button>
+               <button onClick={() => printElement('printArea', 'Laporan Akreditasi', profile)} className="flex items-center gap-2 text-gray-900 hover:text-blue-600 transition-colors text-sm font-medium border border-gray-200 px-4 py-2 bg-white shadow-sm">
+                  <Printer size={16} /> Cetak Laporan
+               </button>
+             </div>
            </div>
            
            <div className="markdown-body mb-12 w-full overflow-x-auto"><ReactMarkdown>{h.aiResponse}</ReactMarkdown></div>
@@ -3155,6 +3209,7 @@ function AkreditasiWizard({ jenjang, jenisSekolah }: { jenjang?: string, jenisSe
 
 // MAIN PAGE LAYOUT
 export default function EvaluasiMutu() {
+  const { profile } = useAuth();
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     adiwiyata: true
   });
@@ -3223,14 +3278,14 @@ export default function EvaluasiMutu() {
             
             {expandedSections[tab.id] && (
               <div className="p-6 md:p-8 space-y-6 border-t border-gray-100">
-                 {tab.id === 'adiwiyata' && <AdiwiyataWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
-                 {tab.id === 'sra' && <SraWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
-                 {tab.id === 'ssk' && <SskWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
-                 {tab.id === 'rapor' && <RaporWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
-                 {tab.id === 'iso' && <IsoWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
-                 {tab.id === 'spmi' && <SpmiWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
-                 {tab.id === 'ksp' && <KspWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
-                 {tab.id === 'akreditasi' && <AkreditasiWizard jenjang={jenjang} jenisSekolah={jenisSekolah} />}
+                 {tab.id === 'adiwiyata' && <AdiwiyataWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
+                 {tab.id === 'sra' && <SraWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
+                 {tab.id === 'ssk' && <SskWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
+                 {tab.id === 'rapor' && <RaporWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
+                 {tab.id === 'iso' && <IsoWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
+                 {tab.id === 'spmi' && <SpmiWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
+                 {tab.id === 'ksp' && <KspWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
+                 {tab.id === 'akreditasi' && <AkreditasiWizard jenjang={jenjang} jenisSekolah={jenisSekolah} profile={profile} />}
               </div>
             )}
           </div>

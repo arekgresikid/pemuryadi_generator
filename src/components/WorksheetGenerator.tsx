@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { educationLevels, phaseClassMap, subjectsByLevel } from '../constants';
+import { educationLevels, phaseClassMap, subjectsByLevel, normalizeJenjang, getSchoolContextPrompt } from '../constants';
 import { GoogleGenAI } from '../lib/genai';
 import PrintSupportModal from './PrintSupportModal';
 import PDFRemixUpload from './PDFRemixUpload';
+import RegulasiBadge from './RegulasiBadge';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, getSignatureHtml, universalPrint } from '../utils/print';
+import { exportHtmlToDocx } from '../utils/exportDocx';
+import { consumeWorkflowHandoff, navigateWithWorkflowHandoff } from '../utils/workflowBridge';
+import toast from 'react-hot-toast';
 import AIAssistedInput from './AIAssistedInput';
 import AIAssistedTextarea from './AIAssistedTextarea';
 import {
@@ -23,6 +27,7 @@ import {
   Edit3,
   Check,
   Image as ImageIcon,
+  ArrowRight,
 } from 'lucide-react';
 
 interface WorksheetPair {
@@ -223,18 +228,43 @@ export default function WorksheetGenerator() {
 
   useEffect(() => {
     const phases = phaseClassMap[formData.jenjang]?.phases || [];
-    const firstPhase = phases[0]?.id || '';
-    const classes = phaseClassMap[formData.jenjang]?.classes?.[firstPhase] || [];
-    const firstClass = classes[0]?.id || '';
     const subjects = subjectsByLevel[formData.jenjang] || [];
-    const firstSubject = subjects[0]?.id || '';
-    setFormData(prev => ({ ...prev, fase: firstPhase, kelas: firstClass, mapel: firstSubject }));
+    setFormData(prev => {
+      const nextPhase = phases.some(p => p.id === prev.fase) ? prev.fase : (phases[0]?.id || '');
+      const classes = phaseClassMap[formData.jenjang]?.classes?.[nextPhase] || [];
+      const nextClass = classes.some(c => c.id === prev.kelas) ? prev.kelas : (classes[0]?.id || '');
+      const nextSubject = subjects.some(s => s.id === prev.mapel) ? prev.mapel : (subjects[0]?.id || '');
+      return { ...prev, fase: nextPhase, kelas: nextClass, mapel: nextSubject };
+    });
   }, [formData.jenjang]);
 
   useEffect(() => {
     const classes = phaseClassMap[formData.jenjang]?.classes?.[formData.fase] || [];
-    setFormData(prev => ({ ...prev, kelas: classes[0]?.id || '' }));
+    setFormData(prev => ({
+      ...prev,
+      kelas: classes.some(c => c.id === prev.kelas) ? prev.kelas : (classes[0]?.id || ''),
+    }));
   }, [formData.fase, formData.jenjang]);
+
+  useEffect(() => {
+    const handoff = consumeWorkflowHandoff('worksheet');
+    if (handoff) {
+      const normJenjang = handoff.jenjang ? normalizeJenjang(handoff.jenjang) : '';
+      const tpInstruction = handoff.tujuanPembelajaran?.length
+        ? `Selaraskan aktivitas LKPD dengan Tujuan Pembelajaran berikut:\n- ${handoff.tujuanPembelajaran.join('\n- ')}`
+        : '';
+      setFormData(prev => ({
+        ...prev,
+        jenjang: normJenjang || prev.jenjang,
+        fase: handoff.fase || prev.fase,
+        kelas: handoff.kelas || prev.kelas,
+        mapel: handoff.mapel || prev.mapel,
+        topik: handoff.topik || prev.topik,
+        instruksiTambahan: tpInstruction || prev.instruksiTambahan,
+      }));
+      toast.success(`Data dari ${handoff.source} otomatis terisi ke LKPD!`);
+    }
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -288,7 +318,7 @@ export default function WorksheetGenerator() {
         }
       }
 
-      const prompt = `Susunlah Lembar Kerja Peserta Didik (LKPD) / Worksheet Kurikulum Merdeka dalam format JSON MURNI (tanpa markdown \`\`\`json, tanpa teks tambahan).
+      const prompt = `Susunlah Lembar Kerja Murid (LKPD) / Worksheet Kurikulum Merdeka Kemendikdasmen dalam format JSON MURNI (tanpa markdown \`\`\`json, tanpa teks tambahan). WAJIB gunakan istilah "Murid" (bukan "siswa" atau "peserta didik").
 
 Identitas Materi:
 - Jenjang: ${jenjangLabel}
@@ -300,7 +330,7 @@ Identitas Materi:
 - Tingkat Kesulitan: ${formData.tingkatKesulitan}
 - Kerangka Kognitif (${formData.kerangkaTaksonomi}): ${formData.tingkatanKognitif} (JANGAN tampilkan kode C1/C2/dll di teks soal!)
 - Instruksi Tambahan: ${formData.instruksiTambahan || 'Tidak ada'}
-${formData.remixText ? `\nREFERENSI REMIX:\n${formData.remixText}\n` : ''}
+${getSchoolContextPrompt()}${formData.remixText ? `\nREFERENSI REMIX:\n${formData.remixText}\n` : ''}
 
 Aturan Struktur JSON Wajib:
 {
@@ -750,12 +780,50 @@ Catatan:
                   <button
                     type="button"
                     onClick={() => {
+                      if (!worksheetData) return;
+                      const acts = worksheetData.aktivitas.map(a => {
+                        const opsiHtml = a.opsi?.length ? `<ul>${a.opsi.map((o, oi) => `<li>${String.fromCharCode(65 + oi)}. ${o}</li>`).join('')}</ul>` : '';
+                        const pairHtml = a.pasangan?.length ? `<table><tr><th>Premis</th><th>Pasangan</th></tr>${a.pasangan.map(p => `<tr><td>${p.kiri}</td><td>${p.kanan}</td></tr>`).join('')}</table>` : '';
+                        const keyHtml = showTeacherKey ? `<p><strong>Kunci:</strong> ${a.kunciJawaban} — <em>${a.pembahasan}</em></p>` : '';
+                        return `<p><strong>${a.nomor}. (${a.tipe})</strong> ${a.pertanyaan}</p>${opsiHtml}${pairHtml}${keyHtml}`;
+                      }).join('');
+                      const docHtml = `
+                        <h1>${worksheetData.judul}</h1>
+                        <p>${worksheetData.subjudul}</p>
+                        <table>
+                          <tr><td><strong>Nama Murid:</strong> ....................</td><td><strong>Sekolah:</strong> ${formData.namaSekolah || '....................'}</td></tr>
+                          <tr><td><strong>Kelas:</strong> ${formData.kelas}</td><td><strong>Tanggal:</strong> ....................</td></tr>
+                        </table>
+                        <h2>Tujuan Pembelajaran</h2>
+                        <p>${worksheetData.tujuanPembelajaran}</p>
+                        <h2>Petunjuk Belajar</h2>
+                        <ul>${worksheetData.petunjukBelajar.map(p => `<li>${p}</li>`).join('')}</ul>
+                        <h2>Ringkasan Materi</h2>
+                        <p>${worksheetData.materiRingkas}</p>
+                        <h2>Aktivitas / Soal</h2>
+                        ${acts}
+                        <h2>Refleksi Murid</h2>
+                        <p>${worksheetData.refleksiSiswa}</p>
+                      `;
+                      exportHtmlToDocx(docHtml, `LKPD_${formData.topik || 'Worksheet'}`, {
+                        title: worksheetData.judul,
+                        profile,
+                      });
+                      toast.success('File Word LKPD (.docx) berhasil diunduh!');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#2b579a] hover:bg-blue-900 text-white text-xs font-bold shadow flex items-center gap-1.5"
+                  >
+                    <FileText size={15} /> Unduh Word (.docx)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setPendingPrintMode('student');
                       setIsPrintModalOpen(true);
                     }}
                     className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow flex items-center gap-1.5"
                   >
-                    <Printer size={15} /> Cetak Lembar Siswa
+                    <Printer size={15} /> Cetak Lembar Murid
                   </button>
                   <button
                     type="button"
@@ -769,6 +837,8 @@ Catatan:
                   </button>
                 </div>
               </div>
+
+              <RegulasiBadge mapel={formData.mapel} />
 
               {/* Verified Template Preview */}
               <div className={`rounded-2xl border-2 p-6 space-y-5 ${activeTpl.cardBg} ${activeTpl.border}`}>
@@ -889,8 +959,35 @@ Catatan:
                 </div>
 
                 <div className="p-3.5 rounded-xl border border-dashed border-gray-400 text-xs text-gray-700">
-                  <strong>Refleksi Siswa:</strong> {worksheetData.refleksiSiswa}
+                  <strong>Refleksi Murid:</strong> {worksheetData.refleksiSiswa}
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-bold text-blue-900 uppercase tracking-wider">Alur Lanjutan — Langsung Nyambung</div>
+                  <p className="text-xs text-blue-800/90 mt-0.5">
+                    Lanjut susun naskah ulangan / asesmen sumatif dari topik LKPD ini tanpa mengetik ulang:
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigateWithWorkflowHandoff('buat-soal', {
+                      source: 'LKPD / Worksheet',
+                      jenjang: formData.jenjang,
+                      fase: formData.fase,
+                      kelas: formData.kelas,
+                      mapel: formData.mapel,
+                      topik: formData.topik,
+                      tujuanPembelajaran: worksheetData.tujuanPembelajaran ? [worksheetData.tujuanPembelajaran] : [],
+                      ringkasanMateri: worksheetData.materiRingkas || '',
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors shadow-sm shrink-0"
+                >
+                  Lanjut Buat Soal <ArrowRight size={14} />
+                </button>
               </div>
             </div>
           ) : (

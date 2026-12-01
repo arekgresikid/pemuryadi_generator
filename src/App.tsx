@@ -567,38 +567,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const todayVis = Math.floor(Math.random() * 50) + 10;
-    const monthVis = Math.floor(Math.random() * 500) + 100;
-    const totalVis = Math.floor(Math.random() * 5000) + 1000;
-
-    setVisitors({
-      today: todayVis,
-      month: monthVis,
-      total: totalVis
-    });
-
-    const popularActivities = [
-      'modul', 'mengajar-harian', 'jurnal', 'kktp', 'buat-soal', 
-      'supervisi', 'crossword', 'puzzle', 'kelompok', 'worksheet',
-      'program-semester', 'program-tahunan', 'kalender-pendidikan',
-      'analisis-hari-efektif', 'ranking-satu', 'snake'
-    ];
-    
-    const simulatedClicks: Record<string, number> = {};
-    const shuffled = [...popularActivities].sort(() => 0.5 - Math.random());
-    const numActivities = 6;
-    
-    let currentMax = Math.floor(totalVis * (0.15 + Math.random() * 0.15));
-    
-    for (let i = 0; i < numActivities; i++) {
-      simulatedClicks[shuffled[i]] = currentMax;
-      currentMax = Math.floor(currentMax * (0.6 + Math.random() * 0.25));
-    }
-    
-    setActivityClicks(simulatedClicks);
-  }, []);
-
-  useEffect(() => {
     let mounted = true;
     
     const fetchStats = async () => {
@@ -607,6 +575,24 @@ export default function App() {
         if (resStats.ok && mounted) {
           const data = (await resStats.json()) as any;
           setFavorites(data.favorites || 0);
+          if (data.visitors) {
+            setVisitors({
+              today: Number(data.visitors.today || 0),
+              month: Number(data.visitors.month || 0),
+              total: Number(data.visitors.total || 0),
+            });
+          }
+          if (data.activityClicks && typeof data.activityClicks === 'object') {
+            setActivityClicks(prev => {
+              const merged = { ...data.activityClicks };
+              Object.keys(prev).forEach(k => {
+                if ((prev[k] || 0) > (merged[k] || 0)) {
+                  merged[k] = prev[k];
+                }
+              });
+              return merged;
+            });
+          }
         }
       } catch (e) {
         console.error('API Error:', e);
@@ -896,10 +882,10 @@ export default function App() {
       {/* Footer */}
       <footer className={`transition-all duration-300 ${isSidebarOpen ? 'lg:ml-64' : 'lg:ml-20'} bg-white/40 border-t border-gray-100 py-8 px-6 no-print`}>
         <div className="max-w-5xl mx-auto text-center">
-          {/* Brand Logos / Global Partners */}
+          {/* Brand Logos / Tech Stack */}
           <div className="text-center space-y-2 mb-6">
-            <p className="text-[10px] font-black uppercase tracking-[0.5em] text-gray-400">Global Partners & Tech Support</p>
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-gray-400">Didukung oleh ekosistem teknologi AI terbaik di dunia</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.5em] text-gray-400">Didukung Teknologi & Infrastruktur</p>
+            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-gray-400">Dibangun di atas ekosistem teknologi web dan model AI modern</p>
           </div>
           <div className="flex flex-wrap justify-center items-center gap-x-8 gap-y-6 grayscale opacity-60 hover:grayscale-0 hover:opacity-100 transition-all duration-700 mb-10">
             <div title="nanobanana" className="flex items-center gap-2"><img src="/asset/nanobanana.svg" className="h-5" alt="Nanobanana" /><span className="font-bold text-[10px] text-gray-700">Nanobanana</span></div>

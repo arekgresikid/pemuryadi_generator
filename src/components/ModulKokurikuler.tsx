@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { BookOpen, CheckCircle, Sparkles, Printer, Loader2, Save, ChevronUp, ChevronDown } from 'lucide-react';
+import { BookOpen, CheckCircle, Sparkles, Printer, Loader2, Save, ChevronUp, ChevronDown, FileText } from 'lucide-react';
 import { GoogleGenAI } from '../lib/genai';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -8,9 +8,12 @@ import { marked } from 'marked';
 import PrintSupportModal from './PrintSupportModal';
 import AIVisualGenerator from './AIVisualGenerator';
 import PDFRemixUpload from './PDFRemixUpload';
-import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, mapelNames, getSubjectsForLevelAndPhase, normalizeJenjang, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT } from '../constants';
+import RegulasiBadge from './RegulasiBadge';
+import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, mapelNames, getSubjectsForLevelAndPhase, normalizeJenjang, KEMENDIKDASMEN_STANDARD_HEADER, KEMENAG_PANCA_CINTA_PROMPT, getSchoolContextPrompt } from '../constants';
 import { useAuth } from '../AuthContext';
 import { getWatermarkHtml, universalPrint } from '../utils/print';
+import { exportMarkdownToDocx } from '../utils/exportDocx';
+import toast from 'react-hot-toast';
 import AIAssistedInput from './AIAssistedInput';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import LogoUploader from './LogoUploader';
@@ -278,7 +281,7 @@ export default function ModulKokurikuler() {
         .join(', ');
 
       const prompt = `${KEMENDIKDASMEN_STANDARD_HEADER}
-${formatPerangkat === 'kemenag' ? `\n${KEMENAG_PANCA_CINTA_PROMPT}\n` : ''}
+${formatPerangkat === 'kemenag' ? `\n${KEMENAG_PANCA_CINTA_PROMPT}\n` : ''}${getSchoolContextPrompt()}
 Buatkan Modul Kokurikuler yang komprehensif dan mutakhir sesuai **Permendikdasmen No. 13 Tahun 2025**, **Panduan Kokurikuler 2025 Kemendikdasmen**, **Permendikdasmen No. 10 Tahun 2025 (8 Dimensi Profil Lulusan)**, dan **Permendikdasmen No. 6 Tahun 2026 (Budaya Sekolah Aman dan Nyaman)**. Pastikan semua bagian terisi secara lengkap, operasional, dan sesuai pilihan pengguna.
 
 Data pengguna:
@@ -363,6 +366,7 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
     if (!result) return;
     const printContent = document.getElementById('modul-kokurikuler-print')?.innerHTML || '';
     universalPrint(`
+        ${getWatermarkHtml(profile)}
         ${printContent}
       `, `Modul Kokurikuler - ${tema}`);
   };
@@ -1139,20 +1143,34 @@ ATURAN KETAT PENULISAN & FORMAT (SANGAT PENTING):
                 class: phaseClassMap[eduLevel]?.classes[fase]?.find(c => c.id === kelas)?.label || kelas,
               }}
             />
-            <div className="flex items-center justify-between">
+            <RegulasiBadge
+              mapel={mapel}
+              isKemenag={formatPerangkat === 'kemenag'}
+              extraCitations={['Permendikdasmen No. 13/2025 (Kokurikuler)']}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-xl font-bold text-black">Hasil Modul</h3>
-              <div className="flex flex-col items-end gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => {
+                    exportMarkdownToDocx(result, `Modul_Kokurikuler_${tema || 'Kurikulum'}`, {
+                      title: `Modul Kokurikuler - ${tema}`,
+                      profile,
+                    });
+                    toast.success('File Word Modul Kokurikuler (.docx) berhasil diunduh!');
+                  }}
+                  className="flex items-center gap-2 px-5 py-2 bg-[#2b579a] hover:bg-blue-900 text-white rounded-xl font-bold text-sm transition-all shadow-md"
+                >
+                  <FileText className="w-4 h-4" />
+                  Unduh Word (.docx)
+                </button>
                 <button 
                   onClick={() => setIsPrintModalOpen(true)}
-                  className="flex items-center gap-2 px-6 py-2 bg-green-600 hover:bg-green-500 text-black rounded-xl font-bold transition-all shadow-lg"
+                  className="flex items-center gap-2 px-5 py-2 bg-green-600 hover:bg-green-500 text-white rounded-xl font-bold text-sm transition-all shadow-md"
                 >
                   <Printer className="w-4 h-4" />
-                  Print Modul
+                  Cetak / PDF
                 </button>
-                <p className="text-[10px] text-gray-500 italic text-right">
-                  * Gunakan Chrome di Desktop untuk hasil terbaik. Di mobile, gunakan "Simpan sebagai PDF".<br/>
-                  * Jangan lupa support saya agar makin berusaha dalam memperbaiki website ini.
-                </p>
               </div>
             </div>
             <div id="modul-kokurikuler-print" className="bg-white rounded-2xl p-8 shadow-inner overflow-auto max-h-[800px] prose prose-slate max-w-none">

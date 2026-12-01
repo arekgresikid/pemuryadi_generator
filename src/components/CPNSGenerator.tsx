@@ -317,7 +317,7 @@ export default function CPNSGenerator() {
 
   const handlePrint = () => {
     const printWindow = createPrintWindow();
-    const watermark = getWatermarkHtml(profile?.role);
+    const watermark = getWatermarkHtml(profile);
     const pppk = isPPPKMode(mode);
     const body = questions.map((q, i) => {
       const letters = getQuestionLetters(q);

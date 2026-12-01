@@ -99,7 +99,7 @@ export default function MainLandingPage({ onEnterApp }: { onEnterApp: () => void
               </h1>
 
               <p className="text-base md:text-xl text-slate-400 mb-8 max-w-2xl mx-auto leading-relaxed animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
-                Biarkan AI menyusun Modul Ajar, RPP, Bank Soal, Modul P5, hingga Rubrik Penilaian dalam hitungan detik. Hemat 90% waktu administrasi Anda, kembali fokus mendidik siswa.
+                Biarkan AI menyusun Modul Ajar, RPM, Bank Soal & TKA, Modul Kokurikuler, hingga Rubrik Penilaian dalam hitungan detik. Hemat waktu administrasi Anda, kembali fokus mendidik murid.
               </p>
 
               <div className="flex flex-col sm:flex-row justify-center gap-4 animate-in fade-in zoom-in duration-700 delay-300">
@@ -112,12 +112,12 @@ export default function MainLandingPage({ onEnterApp }: { onEnterApp: () => void
               </div>
 
               <div className="mt-8 grid grid-cols-2 md:flex md:flex-wrap justify-center gap-y-3 gap-x-2 md:gap-6 text-xs md:text-sm font-medium text-slate-500 animate-in fade-in duration-1000 delay-500 max-w-4xl mx-auto">
-                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>100% Sesuai Kemdikbud</span></div>
-                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Anti-Plagiasi & Unik</span></div>
-                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Ekspor ke Word & PDF</span></div>
-                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Kurikulum Merdeka</span></div>
-                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Privasi Data Terjamin</span></div>
-                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Generate Detik</span></div>
+                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Selaras Standar Kemendikdasmen & Kemenag 2025–2026</span></div>
+                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Kontekstual & Siap Diedit</span></div>
+                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Unduh Word (.docx) & Cetak PDF</span></div>
+                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>8 Dimensi Profil Lulusan & Panca Cinta</span></div>
+                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Privasi Data Terjaga</span></div>
+                <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Susun Cepat dalam Detik</span></div>
                 <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Sangat Mudah Digunakan</span></div>
                 <div className="flex items-start md:items-center gap-1.5 md:gap-2 text-left"><CheckCircle2 className="text-emerald-500 shrink-0 mt-0.5 md:mt-0" size={16} /> <span>Tanpa Instalasi</span></div>
               </div>
@@ -134,19 +134,19 @@ export default function MainLandingPage({ onEnterApp }: { onEnterApp: () => void
                 <PhoneMockup className="transform rotate-[-2deg] hover:rotate-0 transition-transform duration-700 ease-out shadow-2xl z-10" />
               </div>
 
-              {/* Stats Row */}
+              {/* Verified Platform Capabilities Row */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-16 pt-10 border-t border-white/5">
                 {[
-                  { label: 'Pendidik Aktif', value: '15,000+', icon: Users },
-                  { label: 'Modul Dihasilkan', value: '1.2M+', icon: FileText },
-                  { label: 'Jam Terselamatkan', value: '500k+', icon: Clock },
-                  { label: 'Tingkat Kepuasan', value: '98%', icon: Star }
+                  { label: 'Fitur & Generator Aktif', value: '30+', icon: Users },
+                  { label: 'CP 046/2025 & 020/2026', value: '19 TKA & Mulok', icon: FileText },
+                  { label: 'Sekolah Umum & Madrasah', value: 'PAUD – SLB', icon: Clock },
+                  { label: 'Unduh .docx Asli & Cetak', value: 'Word & PDF', icon: Star }
                 ].map((stat, i) => (
                   <div key={i} className="text-center animate-in fade-in slide-in-from-bottom-4 delay-[400ms]">
                     <div className="flex items-center justify-center mb-2 text-blue-400">
                       <stat.icon size={24} />
                     </div>
-                    <h3 className="text-3xl md:text-4xl font-black text-white mb-1">{stat.value}</h3>
+                    <h3 className="text-2xl md:text-3xl font-black text-white mb-1">{stat.value}</h3>
                     <p className="text-slate-400 text-sm font-medium">{stat.label}</p>
                   </div>
                 ))}
@@ -268,7 +268,7 @@ export default function MainLandingPage({ onEnterApp }: { onEnterApp: () => void
                   </div>
                 </div>
                 <p className="text-slate-300 mb-6 leading-relaxed">
-                  Menghasilkan gambar beresolusi tinggi, diagram, dan ilustrasi buku teks untuk memperjelas materi yang abstrak menjadi lebih nyata bagi siswa.
+                  Menghasilkan gambar beresolusi tinggi, diagram, dan ilustrasi buku teks untuk memperjelas materi yang abstrak menjadi lebih nyata bagi murid.
                 </p>
                 <div className="flex flex-wrap gap-2 mb-2">
                   {['Nanobanana', 'Ideogram', 'Flux', 'Seedream', 'GPTImage', 'Grok Imagine', 'Wan Image'].map((model, i) => (
@@ -332,14 +332,14 @@ export default function MainLandingPage({ onEnterApp }: { onEnterApp: () => void
 
             <div className="space-y-4">
               {[
-                { q: 'Apakah aplikasi ini sepenuhnya gratis?', a: 'Saat ini kami menyediakan banyak fitur yang bisa Anda akses secara gratis untuk membantu meringankan administrasi Anda.' },
-                { q: 'Apakah hasil dokumen sesuai dengan standar Kemdikbudristek?', a: 'Ya, seluruh struktur dokumen seperti Modul Ajar, RPP, dan Analisis Hari Efektif telah diprogram untuk menyesuaikan format Kurikulum Merdeka terbaru dari Kemdikbudristek.' },
-                { q: 'Bagaimana cara memindahkan dokumen ini ke Microsoft Word?', a: 'Sangat mudah. Di setiap hasil yang dibuat, tersedia tombol "Copy" (Salin). Anda cukup mengkliknya lalu mem-paste (tempel) di Microsoft Word. Format tabel, judul, dan paragraf akan langsung menyesuaikan dengan rapi.' },
-                { q: 'Apakah dokumen yang dihasilkan terhindar dari plagiarisme?', a: 'Betul. Karena menggunakan teknologi Generative AI, setiap dokumen disusun secara unik berdasarkan konteks sekolah, materi, dan variabel spesifik yang Anda masukkan. Tidak ada dua dokumen yang 100% sama.' },
-                { q: 'Apakah saya bisa membuat Modul Ajar untuk mata pelajaran Muatan Lokal (Mulok) atau Kejuruan SMK?', a: 'Tentu bisa! Kecerdasan buatan (AI) kami sangat fleksibel. Anda cukup mengetikkan nama mata pelajaran secara spesifik pada form yang disediakan, dan sistem akan mengontekstualisasikannya secara akurat.' },
-                { q: 'Berapa lama waktu yang dibutuhkan sistem untuk menghasilkan dokumen?', a: 'Rata-rata hanya membutuhkan hitungan detik hingga maksimal 1 menit. Jauh lebih cepat dibandingkan menyusun administrasi berhari-hari secara manual.' },
-                { q: 'Apakah hasil dokumen sebelumnya bisa saya lihat lagi?', a: 'Bisa. Semua riwayat pembuatan dokumen Anda akan tersimpan di dalam menu Riwayat (History) pada peramban (browser) Anda. Anda bisa mengaksesnya kapan pun selama Anda tidak menghapus cache peramban.' },
-                { q: 'Apakah data pribadi atau sekolah saya aman?', a: 'Sangat aman. Seluruh data input yang Anda masukkan dienkripsi dan kami sama sekali tidak membagikan atau menjual data spesifik pengguna kepada pihak ketiga.' }
+                { q: 'Apakah aplikasi ini bisa dicoba gratis?', a: 'Ya, pengguna baru mendapatkan kuota dasar gratis untuk mencoba fitur utama, dan tersedia pilihan Paket Administrasi maupun Paket Lengkap jika membutuhkan kuota lebih besar dan dokumen cetak tanpa watermark.' },
+                { q: 'Apakah hasil dokumen selaras dengan aturan Kemendikdasmen & Kemenag 2025–2026?', a: 'Ya, struktur dokumen seperti Modul Ajar, RPM, Modul Kokurikuler, KKTP, dan Bank Soal sudah diselaraskan dengan CP BSKAP 046/2025, BKPDM 020/2026, 8 Dimensi Profil Lulusan (Permendikdasmen 10/2025), serta dukungan Kurikulum Berbasis Cinta (Panca Cinta) untuk madrasah.' },
+                { q: 'Bagaimana cara memindahkan dokumen ini ke Microsoft Word?', a: 'Sangat mudah. Pada generator dokumen utama tersedia tombol langsung "Unduh Word (.docx)" yang menghasilkan file Word asli siap edit lengkap dengan tabel dan judul, serta tombol Cetak / Simpan PDF.' },
+                { q: 'Apakah dokumen yang dihasilkan bisa disesuaikan dengan kondisi sekolah saya?', a: 'Betul. Anda dapat mengisi konteks lingkungan sekolah, fasilitas kelas, dan kearifan lokal di Profil Cepat agar hasil dokumen relevan dengan situasi nyata murid di kelas Anda.' },
+                { q: 'Apakah saya bisa membuat Modul Ajar untuk mata pelajaran Muatan Lokal (Mulok), SMK, atau SLB?', a: 'Tentu bisa! Pilihan jenjang sudah mencakup PAUD, SD, SMP, SMA, SMK, dan SLB, serta mata pelajaran pilihan TKA dan Muatan Lokal yang fleksibel.' },
+                { q: 'Berapa lama waktu yang dibutuhkan sistem untuk menghasilkan dokumen?', a: 'Rata-rata hanya membutuhkan hitungan detik hingga sekitar 1 menit, sehingga membantu menghemat waktu penyusunan draf administrasi.' },
+                { q: 'Apakah isian dan hasil dokumen saya tersimpan otomatis?', a: 'Isian formulir tersimpan otomatis di browser Anda selama cache tidak dihapus. Untuk arsip jangka panjang, kami sangat menyarankan mengunduh dokumen dalam format Word (.docx) atau mencetaknya sebagai PDF.' },
+                { q: 'Apakah data pribadi atau sekolah saya aman?', a: 'Kami menjaga kerahasiaan data pengguna dengan koneksi terenkripsi (HTTPS), autentikasi Google OAuth, dan pemrosesan teks melalui penyedia Model AI mitra terpercaya tanpa menjual data pengguna ke pihak ketiga.' }
               ].map((faq, i) => (
                 <div key={i} className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden transition-all duration-300">
                   <button

@@ -4,17 +4,19 @@ import { Upload, Loader2, FileText, Printer, ChevronUp, ChevronDown, CheckCircle
 import ReactMarkdown from 'react-markdown';
 import { useAuth } from '../AuthContext';
 import AIAssistedInput from './AIAssistedInput';
-import { universalPrint } from '../utils/print';
+import { universalPrint, getWatermarkHtml } from '../utils/print';
+import { exportMarkdownToDocx } from '../utils/exportDocx';
 
 export default function LaporanKegiatan() {
   const { profile } = useAuth();
   const [tahunPelajaran, setTahunPelajaran] = useState('2026/2027');
+  const [kota, setKota] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [base64Image, setBase64Image] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState('');
   const [error, setError] = useState('');
-  const [prompt, setPrompt] = useState('berikan perintah untuk mengisi agar memperoleh jawaban');
+  const [prompt, setPrompt] = useState('');
 
   useEffect(() => {
     if (profile?.tahunPelajaran) {
@@ -53,7 +55,7 @@ export default function LaporanKegiatan() {
     setReport('');
 
     try {
-      const backendPrompt = `Buat laporan kegiatan sekolah (Intrakurikuler, Kokurikuler, atau Ekstrakurikuler) Tahun Pelajaran ${tahunPelajaran} berdasarkan foto kegiatan ini. Laporan harus profesional, terstruktur, dan menggunakan gaya bahasa formal. Lakukan pencarian relevan jika diperlukan. JANGAN membuat/menambahkan bagian TANDA TANGAN di akhir laporan, cukup sampai pada penutup/kesimpulan saja. Tambahan dari user: ` + prompt;
+      const backendPrompt = `Buat laporan kegiatan sekolah (Intrakurikuler, Kokurikuler, atau Ekstrakurikuler) Tahun Pelajaran ${tahunPelajaran} berdasarkan foto kegiatan ini. Laporan harus profesional, terstruktur, selaras dengan standar Kemendikdasmen, gunakan istilah "Murid" (bukan "siswa" atau "peserta didik"), dan gunakan gaya bahasa formal. JANGAN membuat/menambahkan bagian TANDA TANGAN di akhir laporan, cukup sampai pada penutup/kesimpulan saja.${prompt.trim() ? ' Catatan tambahan dari guru: ' + prompt.trim() : ''}`;
 
       const ai = new GoogleGenAI({});
       const response = await ai.models.generateContent({
@@ -118,15 +120,27 @@ export default function LaporanKegiatan() {
                   {file && <p className="text-[11px] text-safe font-bold uppercase tracking-wider pl-1 truncate">Dipilih: {file.name}</p>}
                 </div>
 
-                <div>
-                  <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest block mb-2">Tahun Pelajaran</label>
-                  <AIAssistedInput
-                    type="text"
-                    value={tahunPelajaran}
-                    onChange={(e) => setTahunPelajaran(e.target.value)}
-                    placeholder="2026/2027"
-                    className="w-full border border-gray-200 p-3 font-sans text-sm focus:border-blue-600 rounded-none"
-                  />
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest block mb-2">Tahun Pelajaran</label>
+                    <AIAssistedInput
+                      type="text"
+                      value={tahunPelajaran}
+                      onChange={(e) => setTahunPelajaran(e.target.value)}
+                      placeholder="2026/2027"
+                      className="w-full border border-gray-200 p-3 font-sans text-sm focus:border-blue-600 rounded-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-900 uppercase tracking-widest block mb-2">Kota / Kabupaten (Untuk Tanda Tangan)</label>
+                    <input
+                      type="text"
+                      value={kota}
+                      onChange={(e) => setKota(e.target.value)}
+                      placeholder="Contoh: Bandung / Makassar / Surabaya"
+                      className="w-full border border-gray-200 p-3 font-sans text-sm focus:border-blue-600 rounded-none"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-4">
@@ -135,6 +149,7 @@ export default function LaporanKegiatan() {
                     className="w-full border border-gray-200 p-3 font-sans text-sm focus:border-blue-600 resize-none h-32"
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="Contoh: Fokuskan pada partisipasi murid kelas 5 saat kegiatan kokurikuler Jumat Sehat..."
                   />
                   
                   <div className="flex justify-end pt-2">
@@ -169,11 +184,19 @@ export default function LaporanKegiatan() {
           {expandedSections.result && (
             <div className="p-6 md:p-8 space-y-6 border-t border-gray-100">
               {report && (
-                <div className="no-print flex justify-end mb-4">
+                <div className="no-print flex flex-wrap justify-end gap-2 mb-4">
+                  <button onClick={() => {
+                    exportMarkdownToDocx(report, 'Laporan_Kegiatan', {
+                      title: `Laporan Kegiatan Sekolah (${tahunPelajaran})`,
+                      profile,
+                    });
+                  }} className="flex items-center gap-2 bg-[#2b579a] text-white px-4 py-2 text-[10px] uppercase font-bold tracking-widest hover:bg-gray-900 transition-colors">
+                    <FileText size={14} /> Unduh Word (.docx)
+                  </button>
                   <button onClick={() => {
                     const printEl = document.getElementById('printArea');
                     if (printEl) {
-                      universalPrint(printEl.innerHTML, 'Laporan Kegiatan');
+                      universalPrint(`${getWatermarkHtml(profile)}${printEl.innerHTML}`, 'Laporan Kegiatan');
                     }
                   }} className="flex items-center gap-2 bg-white text-gray-900 border border-gray-200 px-4 py-2 text-[10px] uppercase font-bold tracking-widest hover:bg-gray-900 hover:text-white transition-colors">
                     <Printer size={14} /> Cetak Laporan
@@ -194,7 +217,7 @@ export default function LaporanKegiatan() {
                       <p>{profile?.jenisNipKepalaSekolah || 'NIP'}. {profile?.nipKepalaSekolah || '........................................'}</p>
                     </div>
                     <div className="text-center w-1/2">
-                      <p>Samarinda, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                      <p>{kota.trim() ? `${kota.trim()}, ` : ''}{new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
                       <p className="font-bold">Guru/Penanggung Jawab</p>
                       <br /><br /><br /><br />
                       <p className="font-bold underline">{profile?.nama || profile?.displayName || '........................................'}</p>

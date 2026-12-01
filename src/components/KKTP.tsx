@@ -1,11 +1,15 @@
-import { universalPrint, createPrintWindow } from '../utils/print';
+import { universalPrint, createPrintWindow, getWatermarkHtml } from '../utils/print';
+import { exportHtmlToDocx } from '../utils/exportDocx';
+import { consumeWorkflowHandoff } from '../utils/workflowBridge';
+import toast from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
 import ModelSelector from './ModelSelector';
-import { Printer, Plus, Trash2, Sparkles, AlertCircle, Save, Target, School, UserCheck } from 'lucide-react';
+import { Printer, Plus, Trash2, Sparkles, AlertCircle, Save, Target, School, UserCheck, FileText } from 'lucide-react';
 import PrintSupportModal from './PrintSupportModal';
 import AIVisualGenerator from './AIVisualGenerator';
 import PDFRemixUpload from './PDFRemixUpload';
-import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER } from '../constants';
+import RegulasiBadge from './RegulasiBadge';
+import { educationLevels, phaseClassMap, subjectsByLevel, topicsBySubject, normalizeJenjang, getSubjectsForLevelAndPhase, getCPText, getCPCitation, KEMENDIKDASMEN_STANDARD_HEADER, getSchoolContextPrompt } from '../constants';
 import { GoogleGenAI, Type } from '../lib/genai';
 import { useAuth } from '../AuthContext';
 import AIAssistedInput from './AIAssistedInput';
@@ -79,14 +83,20 @@ export default function KKTP() {
     const topics = topicsBySubject[firstSubject] || topicsBySubject['default'];
     const firstTopic = topics[0] || '';
 
-    setFormData(prev => ({ 
-      ...prev, 
-      fase: firstPhase, 
-      kelas: firstClass, 
-      mapel: firstSubject, 
-      topikMateri: firstTopic, 
-      isCustomTopik: false 
-    }));
+    setFormData(prev => {
+      const nextPhase = phases.some(p => p.id === prev.fase) ? prev.fase : firstPhase;
+      const validClasses = phaseClassMap[formData.eduLevel]?.classes[nextPhase] || [];
+      const nextClass = validClasses.some(c => c.id === prev.kelas) ? prev.kelas : (validClasses[0]?.id || firstClass);
+      const validSubjects = getSubjectsForLevelAndPhase(formData.eduLevel, nextPhase);
+      const nextSubject = validSubjects.some(s => s.id === prev.mapel) ? prev.mapel : (validSubjects[0]?.id || firstSubject);
+      return {
+        ...prev,
+        fase: nextPhase,
+        kelas: nextClass,
+        mapel: nextSubject,
+        topikMateri: prev.isCustomTopik && prev.topikMateri ? prev.topikMateri : (prev.topikMateri || firstTopic),
+      };
+    });
   }, [formData.eduLevel]);
 
   useEffect(() => {
@@ -94,15 +104,39 @@ export default function KKTP() {
     const subjects = getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase);
     setFormData(prev => ({
       ...prev,
-      kelas: classes[0]?.id || '',
+      kelas: classes.some(c => c.id === prev.kelas) ? prev.kelas : (classes[0]?.id || ''),
       mapel: subjects.some(s => s.id === prev.mapel) ? prev.mapel : (subjects[0]?.id || prev.mapel)
     }));
   }, [formData.fase, formData.eduLevel]);
 
   useEffect(() => {
     const topics = topicsBySubject[formData.mapel] || topicsBySubject['default'];
-    setFormData(prev => ({ ...prev, topikMateri: topics[0] || '', isCustomTopik: false }));
+    setFormData(prev => (prev.isCustomTopik && prev.topikMateri ? prev : { ...prev, topikMateri: topics[0] || '', isCustomTopik: false }));
   }, [formData.mapel]);
+
+  useEffect(() => {
+    const handoff = consumeWorkflowHandoff('kktp');
+    if (handoff) {
+      const normJenjang = handoff.jenjang ? normalizeJenjang(handoff.jenjang) : '';
+      setFormData(prev => ({
+        ...prev,
+        eduLevel: normJenjang || prev.eduLevel,
+        fase: handoff.fase || prev.fase,
+        kelas: handoff.kelas || prev.kelas,
+        semester: handoff.semester ? (String(handoff.semester).toLowerCase().includes('genap') || handoff.semester === '2' ? '2' : '1') : prev.semester,
+        mapel: handoff.mapel || prev.mapel,
+        topikMateri: handoff.topik || prev.topikMateri,
+        isCustomTopik: Boolean(handoff.topik),
+      }));
+      if (handoff.tujuanPembelajaran?.length) {
+        setTujuanPembelajaran(handoff.tujuanPembelajaran.map((tp, idx) => ({
+          kode: `${idx + 1}.1`,
+          deskripsi: tp,
+        })));
+      }
+      toast.success(`Data dari ${handoff.source} otomatis terisi ke KKTP!`);
+    }
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -149,7 +183,7 @@ Topik/Materi: ${formData.topikMateri}
 Fase: ${faseLabel}
 Kelas: ${kelasLabel}
 Pendekatan KKTP Pilihan: ${pendekatanLabel}
-${cpTeks ? `Capaian Pembelajaran Resmi (${cpSitasi}): ${cpTeks}` : ''}
+${cpTeks ? `Capaian Pembelajaran Resmi (${cpSitasi}): ${cpTeks}` : ''}${getSchoolContextPrompt()}
 
 ${formData.remixText ? `INSTRUKSI REMIX:
 Gunakan teks referensi berikut sebagai dasar utama pembuatan TP & KKTP. Remix dan kembangkan agar sesuai dengan standar Kemendikdasmen 2025–2026:
@@ -442,7 +476,7 @@ Berikan hasil dalam format JSON array of objects (minimal 3–5 TP operasional y
             .html-content th { background-color: #f1f5f9; font-weight: bold; }
           </style></head>
       <body>
-          <div class="watermark">PEMURYADI - MAJU PENDIDIKAN INDONESIA</div>
+          ${getWatermarkHtml(profile)}
           <div class="header" style="position: relative;">
               ${useLogo && logoUrl ? `<img src="${logoUrl}" style="position: absolute; left: 0; top: 0; height: 80px; width: auto;" alt="Logo"/>` : ''}
               <div style="padding: 0 90px;">
@@ -494,11 +528,6 @@ Berikan hasil dalam format JSON array of objects (minimal 3–5 TP operasional y
               </div>
           </div>` : ''}
           
-          <div style="margin-top: 30px; text-align: center; font-style: italic; font-size: 8pt; color: #666;">
-              Dokumen ini dihasilkan secara otomatis oleh Mesin Generator KKTP - Pemuryadi<br/>
-              Maju Pendidikan Indonesia &copy; ${new Date().getFullYear()}
-          </div>
-
           <script>
             setTimeout(() => {
               window.print();
@@ -716,7 +745,7 @@ Berikan hasil dalam format JSON array of objects (minimal 3–5 TP operasional y
                 <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                 Preview Hasil Generate
               </h4>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button 
                   onClick={handleAddTP}
                   className="p-2 bg-red-50 hover:bg-red-100 text-gray-700 rounded-lg transition-colors"
@@ -724,14 +753,49 @@ Berikan hasil dalam format JSON array of objects (minimal 3–5 TP operasional y
                 >
                   <Plus size={18} />
                 </button>
+                <button
+                  onClick={() => {
+                    const subjectLabel = getSubjectsForLevelAndPhase(formData.eduLevel, formData.fase).find(s => s.id === formData.mapel)?.label || formData.mapel;
+                    const pendekatan = formData.pendekatanKKTP || 'interval';
+                    const rows = pendekatan === 'deskripsi'
+                      ? `<tr><th>No</th><th>Kode</th><th>Tujuan Pembelajaran</th><th>Kriteria Memadai</th><th>Status</th></tr>` +
+                        tujuanPembelajaran.map((tp, i) => `<tr><td>${i + 1}</td><td>${tp.kode}</td><td>${tp.deskripsi}</td><td>${tp.kriteriaMemadai || '-'}</td><td>Memadai / Tidak Memadai</td></tr>`).join('')
+                      : pendekatan === 'rubrik'
+                      ? `<tr><th>No</th><th>Kode</th><th>Tujuan Pembelajaran</th><th>Baru Berkembang</th><th>Layak</th><th>Cakap</th><th>Mahir</th></tr>` +
+                        tujuanPembelajaran.map((tp, i) => `<tr><td>${i + 1}</td><td>${tp.kode}</td><td>${tp.deskripsi}</td><td>${tp.baruBerkembang || '-'}</td><td>${tp.layak || '-'}</td><td>${tp.cakap || '-'}</td><td>${tp.mahir || '-'}</td></tr>`).join('')
+                      : `<tr><th>No</th><th>Kode</th><th>Tujuan Pembelajaran</th><th>0-49% (Belum)</th><th>50-69% (Sebagian)</th><th>70-89% (Tuntas)</th><th>90-100% (Pengayaan)</th></tr>` +
+                        tujuanPembelajaran.map((tp, i) => `<tr><td>${i + 1}</td><td>${tp.kode}</td><td>${tp.deskripsi}</td><td></td><td></td><td></td><td></td></tr>`).join('');
+                    const html = `
+                      <h1>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)</h1>
+                      <p>Satuan Pendidikan: ${formData.satuanPendidikan || '-'} · Mata Pelajaran: ${subjectLabel} · Fase ${formData.fase} · Kelas ${formData.kelas} · Tahun Pelajaran ${formData.tahunPelajaran}</p>
+                      <table>${rows}</table>
+                    `;
+                    exportHtmlToDocx(html, `KKTP_${subjectLabel || 'Kurikulum'}`, {
+                      title: `KKTP - ${subjectLabel}`,
+                      profile,
+                    });
+                    toast.success('File Word KKTP (.docx) berhasil diunduh!');
+                  }}
+                  className="flex items-center gap-2 px-4 py-2 bg-[#2b579a] hover:bg-blue-900 text-white rounded-lg text-sm font-medium transition-colors shadow"
+                >
+                  <FileText size={16} />
+                  Unduh Word (.docx)
+                </button>
                 <button 
                   onClick={() => setIsPrintModalOpen(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-black rounded-lg text-sm font-medium transition-colors shadow-lg shadow-emerald-500/20"
+                  className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-medium transition-colors shadow-lg shadow-emerald-500/20"
                 >
                   <Printer size={16} />
-                  Print
+                  Cetak / PDF
                 </button>
               </div>
+            </div>
+
+            <div className="mb-4">
+              <RegulasiBadge
+                mapel={formData.mapel}
+                extraCitations={['PPA Revisi 2025 (3 Pendekatan KKTP)']}
+              />
             </div>
 
             <div className="space-y-4">

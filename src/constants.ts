@@ -1483,3 +1483,53 @@ export const topicsBySubject: Record<string, string[]> = {
   'bahasa-arab': ['Istima\' (Menyimak)', 'Kalam (Berbicara)', 'Qira\'ah (Membaca)', 'Kitabah (Menulis)', 'Mufradat (Kosakata)', 'Qawaid (Nahwu dan Saraf)'],
   'default': ['Bab 1: Pendahuluan', 'Bab 2: Konsep Dasar', 'Bab 3: Penerapan', 'Bab 4: Analisis Lanjut', 'Bab 5: Evaluasi']
 };
+
+export interface SchoolContextData {
+  lingkunganSekolah: string;
+  fasilitasKelas: string;
+  kearifanLokal: string;
+}
+
+export const SCHOOL_CONTEXT_STORAGE_KEY = 'digen_school_context';
+
+export const getSchoolContext = (): SchoolContextData => {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return { lingkunganSekolah: '', fasilitasKelas: '', kearifanLokal: '' };
+    }
+    const raw = window.localStorage.getItem(SCHOOL_CONTEXT_STORAGE_KEY);
+    if (!raw) return { lingkunganSekolah: '', fasilitasKelas: '', kearifanLokal: '' };
+    const parsed = JSON.parse(raw);
+    return {
+      lingkunganSekolah: String(parsed?.lingkunganSekolah || ''),
+      fasilitasKelas: String(parsed?.fasilitasKelas || ''),
+      kearifanLokal: String(parsed?.kearifanLokal || ''),
+    };
+  } catch {
+    return { lingkunganSekolah: '', fasilitasKelas: '', kearifanLokal: '' };
+  }
+};
+
+export const saveSchoolContext = (ctx: SchoolContextData): void => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SCHOOL_CONTEXT_STORAGE_KEY, JSON.stringify({
+        lingkunganSekolah: ctx.lingkunganSekolah || '',
+        fasilitasKelas: ctx.fasilitasKelas || '',
+        kearifanLokal: ctx.kearifanLokal || '',
+      }));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const getSchoolContextPrompt = (): string => {
+  const ctx = getSchoolContext();
+  const lines: string[] = [];
+  if (ctx.lingkunganSekolah.trim()) lines.push(`- Lingkungan Sekolah: ${ctx.lingkunganSekolah.trim()}`);
+  if (ctx.fasilitasKelas.trim()) lines.push(`- Kondisi Fasilitas Kelas: ${ctx.fasilitasKelas.trim()}`);
+  if (ctx.kearifanLokal.trim()) lines.push(`- Kearifan Lokal / Budaya Daerah: ${ctx.kearifanLokal.trim()}`);
+  if (lines.length === 0) return '';
+  return `\nKONTEKS NYATA SEKOLAH & DAERAH (WAJIB disesuaikan pada contoh kasus, aktivitas kelas, media ajar, dan soal agar realistis bagi murid):\n${lines.join('\n')}\n`;
+};
